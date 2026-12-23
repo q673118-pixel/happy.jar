@@ -18,7 +18,7 @@ public final class ModEntities {
     public static final EntityType<MysticalSteveEntity> MYSTICAL_STEVE =
             Registry.register(BuiltInRegistries.ENTITY_TYPE, MYSTICAL_STEVE_KEY,
                     EntityType.Builder.of(MysticalSteveEntity::new, MobCategory.MONSTER)
-                            .sized(1.1F, 2.4F)
+                            .sized(1.0F, 2.25F)
                             .clientTrackingRange(10)
                             .build(MYSTICAL_STEVE_KEY));
 
