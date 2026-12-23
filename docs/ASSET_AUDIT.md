@@ -1,6 +1,6 @@
-# Asset and hitbox audit
+# Happy — asset and hitbox audit
 
-This audit is based on the supplied `SteveCrawler_smooth.zip`, not on an older integration archive.
+This audit is based on the supplied animation/model archive, not on an older integration archive.
 
 ## Confirmed source properties
 
