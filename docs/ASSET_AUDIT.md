@@ -8,7 +8,7 @@ This audit is based on the supplied `SteveCrawler_smooth.zip`, not on an older i
 |---|---:|
 | Geometry bones | 40 |
 | Geometry cubes | 93 |
-| Animation clips | 25 |
+| Animation clips | 21 |
 | PNG dimensions | 512 × 512 RGBA |
 | Geometry-declared texture dimensions | 128 × 128 |
 | Geometry visible bounds | 9 wide × 6 high |
