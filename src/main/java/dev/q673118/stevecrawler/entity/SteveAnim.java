@@ -182,7 +182,7 @@ public final class SteveAnim {
 
     private Frame frame() {
         boolean locksMovement = switch (state) {
-            case TRANSFORM, STEVE_START, STEVE_STOP, WALK_START, WALK_STOP, RUN_STOP -> true;
+            case TRANSFORM, WALK_START, WALK_STOP, RUN_STOP -> true;
             case RUN_START -> lockRunStart;
             default -> false;
         };
@@ -195,7 +195,7 @@ public final class SteveAnim {
         State state = stateId >= 0 && stateId < values.length
                 ? values[stateId] : State.STEVE_IDLE;
         boolean lock = switch (state) {
-            case TRANSFORM, STEVE_START, STEVE_STOP, WALK_START, WALK_STOP, RUN_STOP -> true;
+            case TRANSFORM, WALK_START, WALK_STOP, RUN_STOP -> true;
             case RUN_START -> true;
             default -> false;
         };
