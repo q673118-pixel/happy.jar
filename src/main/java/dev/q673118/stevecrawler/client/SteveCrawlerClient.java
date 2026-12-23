@@ -9,6 +9,6 @@ public final class SteveCrawlerClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         EntityRendererRegistry.register(ModEntities.MYSTICAL_STEVE,
-                context -> new GeoEntityRenderer<>(context, ModEntities.MYSTICAL_STEVE));
+                context -> new GeoEntityRenderer<>(context, new MysticalSteveModel()));
     }
 }
