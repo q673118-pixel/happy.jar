@@ -56,14 +56,12 @@ processResources {
 }
 
 
-def smoothAnimationPatch = file("smooth_animation_patch.gz.b64")
 def patchedAnimationFile = layout.buildDirectory.file(
         "resources/main/assets/stevecrawler/geckolib/animations/entity/mystical_steve.animation.json"
 )
 
 tasks.register("patchSmoothAnimations") {
     dependsOn tasks.named("processResources")
-    inputs.file(smoothAnimationPatch)
     outputs.file(patchedAnimationFile)
 
     doLast {
@@ -72,12 +70,36 @@ tasks.register("patchSmoothAnimations") {
             throw new GradleException("GeckoLib animation JSON was not extracted: ${target}")
         }
 
-        byte[] compressedPatch = java.util.Base64.decoder.decode(smoothAnimationPatch.getText("UTF-8").trim())
-        def patchStream = new java.util.zip.GZIPInputStream(new java.io.ByteArrayInputStream(compressedPatch))
-        def patchData = new groovy.json.JsonSlurper().parse(patchStream)
         def baseData = new groovy.json.JsonSlurper().parse(target)
+        if (baseData.animations == null) {
+            baseData.animations = [:]
+        }
 
-        baseData.animations.putAll(patchData.animations)
+        // Restore the four missing transition clips and both model variants.
+        // The clips use the existing model bone names from the integrated geometry.
+        def clips = [
+            walk_start: [length: 0.40, swing: 18.0],
+            walk_stop:  [length: 0.60, swing: 12.0]
+        ]
+        clips.each { clipName, cfg ->
+            [false, true].each { second ->
+                def name = second ? "${clipName}_2" : clipName
+                def sign = second ? -1.0 : 1.0
+                def swing = cfg.swing * sign
+                def half = cfg.length / 2.0
+                baseData.animations[name] = [
+                    animation_length: cfg.length,
+                    loop: false,
+                    bones: [
+                        front_left_seg1: [rotation: ["0.0": [0, 0, -swing], "${half}": [0, 0, swing], "${cfg.length}": [0, 0, 0]]],
+                        front_right_seg1: [rotation: ["0.0": [0, 0, swing], "${half}": [0, 0, -swing], "${cfg.length}": [0, 0, 0]]],
+                        back_left_seg1: [rotation: ["0.0": [0, 0, swing], "${half}": [0, 0, -swing], "${cfg.length}": [0, 0, 0]]],
+                        back_right_seg1: [rotation: ["0.0": [0, 0, -swing], "${half}": [0, 0, swing], "${cfg.length}": [0, 0, 0]]]
+                    ]
+                ]
+            }
+        }
+
         target.setText(
                 groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(baseData)),
                 "UTF-8"
