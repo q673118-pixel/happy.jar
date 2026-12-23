@@ -1,6 +1,6 @@
-# SteveCrawler — Fabric 1.21.11
+# Happy — Fabric 1.21.11
 
-Horror entity mod for Minecraft Java 1.21.11. The project separates server-side AI, client rendering, animation state, item registration, and GeckoLib resources.
+**Happy** is a horror entity mod for Minecraft Java 1.21.11. The project separates server-side AI, client rendering, animation state, item registration, and GeckoLib resources.
 
 ## Build
 
@@ -13,7 +13,7 @@ Horror entity mod for Minecraft Java 1.21.11. The project separates server-side 
 | Java | 21 |
 | GeckoLib | 5.4.7 (bundled) |
 
-Run `gradle build`. GitHub Actions builds the remapped JAR and uploads it as an artifact.
+Run `gradle build`. GitHub Actions builds the remapped JAR and uploads it as an artifact named `Happy-Fabric-1.21.11`.
 
 ## Entity behavior
 
@@ -42,3 +42,7 @@ Expected resource paths:
 - Texture: `src/main/resources/assets/stevecrawler/textures/entity/mystical_steve.png`
 
 The committed GeckoLib resources contain one 40-bone model, a 512×512 RGBA texture, and exactly 25 animation clips. The state machine uses all 25 clips, including the two crawler variants and their walk/run transition clips. The model, animation JSON, and texture are committed at the resource paths above.
+
+## Technical compatibility note
+
+The public mod name and built JAR use **Happy**. The internal Fabric mod ID and Java package remain `stevecrawler` for now, so existing resource identifiers and registry references are not changed by this branding update.
