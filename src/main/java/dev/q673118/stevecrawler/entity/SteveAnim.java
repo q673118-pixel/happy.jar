@@ -3,8 +3,8 @@ package dev.q673118.stevecrawler.entity;
 /**
  * Client-side animation state machine for the complete 25-clip set.
  *
- * Transition clips are atomic: once entered, they play for their full source
- * duration. Movement changes are sampled again when the clip finishes.
+ * Steve begins directly in the current idle clip; the obsolete one-second
+ * pose preview is not used. Transition clips play for their full source duration.
  */
 public final class SteveAnim {
     public enum State {
