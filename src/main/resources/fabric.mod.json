@@ -12,6 +12,9 @@
   "entrypoints": {
     "main": [
       "dev.q673118.stevecrawler.SteveCrawlerMod"
+    ],
+    "client": [
+      "dev.q673118.stevecrawler.client.SteveCrawlerClient"
     ]
   },
   "depends": {
