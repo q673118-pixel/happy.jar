@@ -38,8 +38,8 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
     private static final int TRANSFORMING = 2;
     private static final int CRAWLER = 3;
     private static final double DETECTION_RANGE = 50.0D;
-    private static final double ATTACK_RANGE_SQR = 16.0D;
-    private static final int ATTACK_COOLDOWN_TICKS = 30;
+    private static final double ATTACK_RANGE_SQR = 20.25D; // 4.5 blocks, including point-blank overlap
+    private static final int ATTACK_COOLDOWN_TICKS = 20;
 
     private static final EntityDataAccessor<Integer> DATA_MODE =
             SynchedEntityData.defineId(MysticalSteveEntity.class, EntityDataSerializers.INT);
@@ -59,13 +59,13 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
 
     public MysticalSteveEntity(EntityType<? extends PathfinderMob> type, Level level) {
         super(type, level);
-        // Keep the entity immune to player damage; /kill can still remove it.
-        this.setInvulnerable(true);
+        // The crawler is extremely durable, but must remain killable in Survival.
+        this.setInvulnerable(false);
     }
 
     public static AttributeSupplier.Builder createAttributes() {
         return Mob.createMobAttributes()
-                .add(Attributes.MAX_HEALTH, 32.0D)
+                .add(Attributes.MAX_HEALTH, 500.0D)
                 .add(Attributes.MOVEMENT_SPEED, 0.36D)
                 .add(Attributes.ATTACK_DAMAGE, 12.0D)
                 .add(Attributes.FOLLOW_RANGE, DETECTION_RANGE)
@@ -287,7 +287,9 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
             } else {
                 lostSightTicks++;
             }
-            double distanceSqr = distanceToSqr(target);
+            // Use bounding-box centers so contact-range attacks still register when the
+            // crawler and player are pressed against each other.
+            double distanceSqr = getBoundingBox().getCenter().distanceToSqr(target.getBoundingBox().getCenter());
 
             // Keep full chase speed at every distance; briefly search the last visible position.
             if (repathDelay-- <= 0) {
@@ -300,7 +302,8 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
             }
 
             if (attackCooldown > 0) attackCooldown--;
-            if (visible && distanceSqr <= ATTACK_RANGE_SQR && attackCooldown <= 0) {
+            if (visible && target.isAlive() && distanceSqr <= ATTACK_RANGE_SQR && attackCooldown <= 0) {
+                // Do not let navigation's zero-distance collision prevent the melee hit.
                 doHurtTarget((ServerLevel) level(), target);
                 attackCooldown = ATTACK_COOLDOWN_TICKS;
             }
