@@ -19,6 +19,9 @@ Run `gradle build`. GitHub Actions builds the remapped JAR and uploads it as an 
 - It stops and watches the player.
 - When the player approaches within 2.5 blocks, one of two transformation variants is selected at random.
 - The transformation durations are 10.4 and 11.8 seconds.
+- The crawler detects visible Survival players up to 50 blocks away and uses vanilla path navigation to route around obstacles, periodically recalculating its route.
+- The crawler keeps pursuing at close range and attacks within 4.5 blocks, with a 20-tick attack cooldown.
+- The crawler has 500 health (250 hearts) and is damageable and killable in Survival.
 - The spawn egg is registered in the creative inventory.
 - RU/EN names are provided.
 
