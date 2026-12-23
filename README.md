@@ -41,4 +41,4 @@ Expected resource paths:
 - Animations: `src/main/resources/assets/stevecrawler/geckolib/animations/entity/mystical_steve.animation.json`
 - Texture: `src/main/resources/assets/stevecrawler/textures/entity/mystical_steve.png`
 
-The committed GeckoLib resources contain one 40-bone model, a 512×512 RGBA texture, and 21 animation clips. The model, animation JSON, and texture are committed at the resource paths above. The animation state machine selects only clips that exist in the committed animation file.
+The committed GeckoLib resources contain one 40-bone model, a 512×512 RGBA texture, and exactly 25 animation clips. The state machine uses all 25 clips, including the two crawler variants and their walk/run transition clips. The model, animation JSON, and texture are committed at the resource paths above.
