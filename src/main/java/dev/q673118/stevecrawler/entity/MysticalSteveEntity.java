@@ -225,29 +225,6 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
         }
     }
 
-    private void alignToTravelDirection() {
-        // Only rotate while an actual path is being followed. The last stable
-        // heading is retained when velocity briefly drops at corners or obstacles.
-        if (getNavigation().isDone()) return;
-
-        Vec3 velocity = getDeltaMovement();
-        if (velocity.horizontalDistanceSqr() <= 1.0E-5D) return;
-
-        float desiredYaw = (float) (Math.atan2(velocity.z, velocity.x)
-                * (180.0D / Math.PI)) - 90.0F;
-        float currentYaw = hasTravelYaw ? lastTravelYaw : getYRot();
-        float smoothedYaw = Mth.approachDegrees(currentYaw, desiredYaw, 8.0F);
-        lastTravelYaw = smoothedYaw;
-        hasTravelYaw = true;
-
-        setYRot(smoothedYaw);
-        setYBodyRot(smoothedYaw);
-        setYHeadRot(smoothedYaw);
-        yRotO = smoothedYaw;
-        yBodyRotO = smoothedYaw;
-        yHeadRotO = smoothedYaw;
-    }
-
     private void beginTransformation() {
         if (getMode() == TRANSFORMING || getMode() == CRAWLER) return;
         lockedYaw = getYRot();
