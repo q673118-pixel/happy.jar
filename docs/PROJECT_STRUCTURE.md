@@ -1,44 +1,38 @@
-# Project structure
+# Happy project structure
 
 This repository keeps runtime code grouped by responsibility. Keep game logic out of render classes and keep asset files under the standard Minecraft resource tree.
+
+The public mod name is **Happy**. The Java package and Fabric resource namespace remain `stevecrawler` as internal compatibility identifiers.
 
 ```text
 happy.jar/
 ├── .github/
 │   └── workflows/
-│       └── build.yml             # CI build and JAR artifact upload
+│       └── build.yml
 ├── docs/
-│   └── PROJECT_STRUCTURE.md      # This folder map
+│   ├── ANIMATION_CATALOG.md
+│   ├── ASSET_AUDIT.md
+│   └── PROJECT_STRUCTURE.md
 ├── src/
 │   └── main/
 │       ├── java/dev/q673118/stevecrawler/
-│       │   ├── SteveCrawlerMod.java       # Mod entry point and common initialization
+│       │   ├── SteveCrawlerMod.java
 │       │   ├── client/
-│       │   │   ├── SteveCrawlerClient.java # Client renderer registration
-│       │   │   └── MysticalSteveModel.java # GeckoLib model/texture/animation IDs
+│       │   │   ├── SteveCrawlerClient.java
+│       │   │   └── MysticalSteveModel.java
 │       │   ├── entity/
-│       │   │   ├── ModEntities.java        # Entity type and attributes registration
-│       │   │   ├── MysticalSteveEntity.java# Server AI, transformation and combat
-│       │   │   └── SteveAnim.java          # Client animation state machine
+│       │   │   ├── ModEntities.java
+│       │   │   ├── MysticalSteveEntity.java
+│       │   │   └── SteveAnim.java
 │       │   └── item/
-│       │       └── ModItems.java           # Spawn egg registration
+│       │       └── ModItems.java
 │       └── resources/
 │           ├── fabric.mod.json
 │           └── assets/stevecrawler/
 │               ├── geckolib/
-│               │   ├── models/entity/
-│               │   │   └── mystical_steve.geo.json
-│               │   └── animations/entity/
-│               │       └── mystical_steve.animation.json
-│               ├── textures/entity/
-│               │   └── mystical_steve.png
-│               ├── textures/item/
-│               │   └── mystical_steve_spawn_egg.png
+│               ├── textures/
 │               ├── models/item/
-│               │   └── mystical_steve_spawn_egg.json
 │               └── lang/
-│                   ├── en_us.json
-│                   └── ru_ru.json
 ├── build.gradle
 ├── gradle.properties
 └── README.md
