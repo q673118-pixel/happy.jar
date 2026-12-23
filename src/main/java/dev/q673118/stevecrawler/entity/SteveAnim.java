@@ -60,7 +60,7 @@ public final class SteveAnim {
                 || state == State.WALK_TO_RUN;
         boolean moving = speed > (stillState ? 0.15D : 0.05D);
         boolean running = speed > (runState ? 2.2D : 2.7D);
-        boolean done = ++ticks >= state.length(second) + blend;
+        boolean done = ++ticks >= state.length(second); // clip duration is exact; blend is only the crossfade.
         State next = state;
 
         // Both transform variants end in their matching crawler idle animation.
