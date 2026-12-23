@@ -300,6 +300,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
         private Vec3 lastKnownPosition;
         private int lostSightTicks;
         private int repathDelay;
+        private int stuckRecoveryCooldown;
         private int attackCooldown;
 
         private CrawlerHuntGoal() {
@@ -347,6 +348,15 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
             // Use bounding-box centers so contact-range attacks still register when the
             // crawler and player are pressed against each other.
             double distanceSqr = getBoundingBox().getCenter().distanceToSqr(target.getBoundingBox().getCenter());
+
+            // Minecraft's navigation detects when the mob remains near the path start.
+            // Recompute with a cooldown so a blocked route does not cause per-tick path work.
+            if (stuckRecoveryCooldown > 0) stuckRecoveryCooldown--;
+            if (getNavigation().isStuck() && stuckRecoveryCooldown <= 0) {
+                getNavigation().recomputePath();
+                stuckRecoveryCooldown = 40;
+                repathDelay = 0;
+            }
 
             // Keep full chase speed at every distance; briefly search the last visible position.
             if (repathDelay-- <= 0) {
