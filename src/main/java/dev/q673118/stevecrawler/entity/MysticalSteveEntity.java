@@ -6,6 +6,8 @@ import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
@@ -78,6 +80,44 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
         builder.define(DATA_MODE, NORMAL);
         builder.define(DATA_VARIANT, 0);
         builder.define(DATA_TRANSFORM_START, -1L);
+    }
+
+    @Override
+    protected void addAdditionalSaveData(ValueOutput output) {
+        super.addAdditionalSaveData(output);
+        output.putInt("SteveCrawlerMode", getMode());
+        output.putInt("SteveCrawlerVariant", getVariant());
+        output.putLong("SteveCrawlerTransformStart", this.entityData.get(DATA_TRANSFORM_START));
+        output.putInt("SteveCrawlerTransformRemaining", this.transformationTicks);
+        output.putFloat("SteveCrawlerLockedYaw", this.lockedYaw);
+        output.putFloat("SteveCrawlerLockedPitch", this.lockedPitch);
+        output.putFloat("SteveCrawlerLockedHeadYaw", this.lockedHeadYaw);
+        output.putFloat("SteveCrawlerLockedBodyYaw", this.lockedBodyYaw);
+    }
+
+    @Override
+    protected void readAdditionalSaveData(ValueInput input) {
+        super.readAdditionalSaveData(input);
+        int mode = input.getInt("SteveCrawlerMode", NORMAL);
+        if (mode < NORMAL || mode > CRAWLER) mode = NORMAL;
+        int variant = input.getInt("SteveCrawlerVariant", 0) == 1 ? 1 : 0;
+
+        this.entityData.set(DATA_MODE, mode);
+        this.entityData.set(DATA_VARIANT, variant);
+        this.entityData.set(DATA_TRANSFORM_START,
+                input.getLong("SteveCrawlerTransformStart", -1L));
+        this.transformationTicks = Math.max(0,
+                input.getInt("SteveCrawlerTransformRemaining", 0));
+        this.lockedYaw = input.getFloat("SteveCrawlerLockedYaw", getYRot());
+        this.lockedPitch = input.getFloat("SteveCrawlerLockedPitch", getXRot());
+        this.lockedHeadYaw = input.getFloat("SteveCrawlerLockedHeadYaw", getYHeadRot());
+        this.lockedBodyYaw = input.getFloat("SteveCrawlerLockedBodyYaw", this.yBodyRot);
+
+        // Older saves may not contain a remaining timer. Finish safely rather than
+        // leaving the entity permanently stuck in the transformation state.
+        if (mode == TRANSFORMING && this.transformationTicks == 0) {
+            this.setMode(CRAWLER);
+        }
     }
 
     @Override
