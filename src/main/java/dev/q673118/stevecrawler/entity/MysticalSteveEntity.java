@@ -113,10 +113,16 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
         this.lockedHeadYaw = input.getFloat("SteveCrawlerLockedHeadYaw", getYHeadRot());
         this.lockedBodyYaw = input.getFloat("SteveCrawlerLockedBodyYaw", this.yBodyRot);
 
-        // Older saves may not contain a remaining timer. Finish safely rather than
-        // leaving the entity permanently stuck in the transformation state.
-        if (mode == TRANSFORMING && this.transformationTicks == 0) {
-            this.setMode(CRAWLER);
+        // GeckoLib starts a newly loaded controller at the beginning of its clip.
+        // Restart an in-progress transform with a matching full server timer so the
+        // animation and AI cannot become desynchronized after a world reload.
+        if (mode == TRANSFORMING) {
+            if (this.transformationTicks <= 0) {
+                this.setMode(CRAWLER);
+            } else {
+                this.transformationTicks = variant == 1 ? 236 : 208;
+                this.entityData.set(DATA_TRANSFORM_START, this.level().getGameTime());
+            }
         }
     }
 
