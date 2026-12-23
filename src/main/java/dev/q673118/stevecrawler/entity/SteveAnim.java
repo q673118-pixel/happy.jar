@@ -48,7 +48,9 @@ public final class SteveAnim {
         boolean done = ++ticks >= state.length(second) + blend;
         State next = state;
 
-        if (state.ordinal() < State.TRANSFORM.ordinal() && sinceTransform >= 0L) {
+        // Keep the transform animation active for its exact variant duration.
+        // As soon as that duration expires, enter the matching crawler idle clip.
+        if (sinceTransform >= 0L && state.ordinal() <= State.TRANSFORM.ordinal()) {
             next = sinceTransform < State.TRANSFORM.length(second) ? State.TRANSFORM : State.IDLE;
         } else {
             switch (state) {
