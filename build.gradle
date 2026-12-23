@@ -31,11 +31,13 @@ dependencies {
     include "maven.modrinth:8BmcQJ2H:gza1A6u9"
 }
 
+def modVersionForResources = project.mod_version
+
 processResources {
-    inputs.property "version", project.version
+    inputs.property "version", modVersionForResources
 
     filesMatching("fabric.mod.json") {
-        expand "version": project.version
+        expand "version": modVersionForResources
     }
 }
 
