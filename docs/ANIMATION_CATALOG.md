@@ -1,4 +1,4 @@
-# GeckoLib animation catalog
+# Happy — GeckoLib animation catalog
 
 Source: `src/main/resources/assets/stevecrawler/geckolib/animations/entity/mystical_steve.animation.json`.
 
