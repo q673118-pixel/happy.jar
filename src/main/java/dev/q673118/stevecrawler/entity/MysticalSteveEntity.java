@@ -57,6 +57,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
     private boolean wasMovementLocked;
     private float lastTravelYaw;
     private boolean hasTravelYaw;
+    private Player activeHuntTarget;
     private int transformationTicks;
     private float lockedYaw;
     private float lockedPitch;
@@ -197,8 +198,11 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
         }
         wasMovementLocked = this.animationFrame.locksMovement();
 
-        if (getMode() == CRAWLER && !this.animationFrame.locksMovement()) {
-            alignToTravelDirection();
+        // During a hunt, the victim is the only permitted facing direction.
+        // Never derive yaw from velocity/path nodes: those can oscillate at corners.
+        if (getMode() == CRAWLER && activeHuntTarget != null
+                && activeHuntTarget.isAlive() && isSurvivalPlayer(activeHuntTarget)) {
+            faceTarget(activeHuntTarget);
         }
 
         if (getMode() == TRANSFORMING) {
@@ -370,9 +374,9 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
     }
 
     private final class CrawlerHuntGoal extends Goal {
-        private static final double REPATH_DISTANCE_SQR = 4.0D;
-        private static final int MIN_REPATH_INTERVAL = 10;
-        private static final int STUCK_RECOVERY_INTERVAL = 40;
+        private static final double REPATH_DISTANCE_SQR = 0.5D;
+        private static final int MIN_REPATH_INTERVAL = 5;
+        private static final int STUCK_RECOVERY_INTERVAL = 10;
 
         private Player target;
         private Vec3 lastKnownPosition;
@@ -384,9 +388,9 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
         private boolean animationPaused;
 
         private CrawlerHuntGoal() {
-            // This goal owns movement and look only while hunting. During travel,
-            // navigation controls body yaw; look control is used only after stopping.
-            setFlags(EnumSet.of(Goal.Flag.MOVE));
+            // Hunting exclusively owns both movement and look. No other goal or
+            // look controller may redirect the crawler away from its current victim.
+            setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
         }
 
         @Override
@@ -421,12 +425,19 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
             attackCooldown = 10;
             lastKnownPosition = target.position();
             lastPathTarget = null;
+            activeHuntTarget = target;
             updateHuntPath(true);
         }
 
         @Override
         public void tick() {
             if (target == null) return;
+
+            activeHuntTarget = target;
+            // Face the victim every tick, including while moving around obstacles.
+            // This deliberately ignores navigation velocity and intermediate nodes.
+            faceTarget(target);
+            getLookControl().setLookAt(target, 360.0F, 360.0F);
 
             boolean visible = hasLineOfSight(target);
             if (visible) {
@@ -465,18 +476,16 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
                 getNavigation().stop();
                 faceTarget(target);
             } else {
-                Vec3 velocity = getDeltaMovement();
-                boolean moving = velocity.horizontalDistanceSqr() > 0.0025D
-                        || !getNavigation().isDone();
-
-                // During travel, navigation owns body yaw. Do not let LookControl
-                // pull the head toward a moving target and fight the route direction.
-
                 boolean stuck = getNavigation().isStuck();
-                if (stuck && stuckRecoveryCooldown <= 0) {
-                    getNavigation().recomputePath();
-                    stuckRecoveryCooldown = STUCK_RECOVERY_INTERVAL;
-                    repathCooldown = MIN_REPATH_INTERVAL;
+                if (stuck) {
+                    // A stuck path is not allowed to persist: discard it and
+                    // calculate a fresh route to the victim/last known position.
+                    if (stuckRecoveryCooldown <= 0) {
+                        getNavigation().stop();
+                        lastPathTarget = null;
+                        updateHuntPath(true);
+                        stuckRecoveryCooldown = STUCK_RECOVERY_INTERVAL;
+                    }
                 } else {
                     updateHuntPath(false);
                 }
@@ -533,6 +542,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
         public void stop() {
             getNavigation().stop();
             target = null;
+            activeHuntTarget = null;
             lastKnownPosition = null;
             lastPathTarget = null;
             lostSightTicks = 0;
