@@ -55,6 +55,40 @@ processResources {
     }
 }
 
+
+def smoothAnimationPatch = file("smooth_animation_patch.gz.b64")
+def patchedAnimationFile = layout.buildDirectory.file(
+        "resources/main/assets/stevecrawler/geckolib/animations/entity/mystical_steve.animation.json"
+)
+
+tasks.register("patchSmoothAnimations") {
+    dependsOn tasks.named("processResources")
+    inputs.file(smoothAnimationPatch)
+    outputs.file(patchedAnimationFile)
+
+    doLast {
+        def target = patchedAnimationFile.get().asFile
+        if (!target.isFile()) {
+            throw new GradleException("GeckoLib animation JSON was not extracted: ${target}")
+        }
+
+        byte[] compressedPatch = java.util.Base64.decoder.decode(smoothAnimationPatch.getText("UTF-8").trim())
+        def patchStream = new java.util.zip.GZIPInputStream(new java.io.ByteArrayInputStream(compressedPatch))
+        def patchData = new groovy.json.JsonSlurper().parse(patchStream)
+        def baseData = new groovy.json.JsonSlurper().parse(target)
+
+        baseData.animations.putAll(patchData.animations)
+        target.setText(
+                groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(baseData)),
+                "UTF-8"
+        )
+    }
+}
+
+tasks.named("jar") {
+    dependsOn tasks.named("patchSmoothAnimations")
+}
+
 tasks.withType(JavaCompile).configureEach {
     options.release = 21
     options.encoding = "UTF-8"
