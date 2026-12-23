@@ -350,27 +350,36 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
             if (repathCooldown > 0) repathCooldown--;
             if (stuckRecoveryCooldown > 0) stuckRecoveryCooldown--;
 
-            // Never steer the head toward a moving player while the body is following
-            // a route. That creates competing yaw inputs and visible snap-turns.
-            // When stopped, the head may settle toward the target smoothly.
-            Vec3 velocity = getDeltaMovement();
-            boolean moving = velocity.horizontalDistanceSqr() > 0.0025D
-                    || !getNavigation().isDone();
-            if (visible && !moving) {
-                getLookControl().setLookAt(target, 10.0F, 20.0F);
-            }
-
-            boolean stuck = getNavigation().isStuck();
-            if (stuck && stuckRecoveryCooldown <= 0) {
-                getNavigation().recomputePath();
-                stuckRecoveryCooldown = STUCK_RECOVERY_INTERVAL;
-                repathCooldown = MIN_REPATH_INTERVAL;
-            } else {
-                updateHuntPath(false);
-            }
-
             double distanceSqr = getBoundingBox().getCenter()
                     .distanceToSqr(target.getBoundingBox().getCenter());
+            boolean inAttackRange = visible && distanceSqr <= ATTACK_RANGE_SQR;
+
+            // At melee distance, stop pathing instead of repeatedly asking the
+            // navigator to reach the target's occupied block. This prevents tiny
+            // corrective paths from making the crawler pivot around the victim.
+            if (inAttackRange) {
+                getNavigation().stop();
+                getLookControl().setLookAt(target, 10.0F, 20.0F);
+            } else {
+                Vec3 velocity = getDeltaMovement();
+                boolean moving = velocity.horizontalDistanceSqr() > 0.0025D
+                        || !getNavigation().isDone();
+
+                // During travel, navigation owns body yaw. Do not let LookControl
+                // pull the head toward a moving target and fight the route direction.
+                if (visible && !moving) {
+                    getLookControl().setLookAt(target, 10.0F, 20.0F);
+                }
+
+                boolean stuck = getNavigation().isStuck();
+                if (stuck && stuckRecoveryCooldown <= 0) {
+                    getNavigation().recomputePath();
+                    stuckRecoveryCooldown = STUCK_RECOVERY_INTERVAL;
+                    repathCooldown = MIN_REPATH_INTERVAL;
+                } else {
+                    updateHuntPath(false);
+                }
+            }
 
             if (attackCooldown > 0) attackCooldown--;
             if (visible && target.isAlive()
