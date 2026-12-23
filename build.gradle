@@ -34,8 +34,22 @@ dependencies {
 def modVersionForResources = project.mod_version
 def licenseArchiveName = project.base.archivesName.get()
 
+def convertedAssetArchive = file("SteveCrawler_GeckoLib5_Integration_FINAL.zip")
+
 processResources {
     inputs.property "version", modVersionForResources
+
+    if (convertedAssetArchive.exists()) {
+        inputs.file(convertedAssetArchive)
+        from(zipTree(convertedAssetArchive)) {
+            include "src/main/resources/assets/stevecrawler/**"
+            eachFile { details ->
+                details.path = details.path.substring("src/main/resources/".length())
+            }
+            includeEmptyDirs = false
+        }
+    }
+
     filesMatching("fabric.mod.json") {
         expand "version": modVersionForResources
     }
