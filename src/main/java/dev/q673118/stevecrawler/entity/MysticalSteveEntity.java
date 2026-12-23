@@ -92,7 +92,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
     @Override
     public void tick() {
         super.tick();
-        if (!this.level().isClientSide && getMode() == TRANSFORMING) {
+        if (!this.level().isClientSide() && getMode() == TRANSFORMING) {
             if (transformationTicks > 0) {
                 transformationTicks--;
             }
