@@ -56,8 +56,10 @@ public final class SteveAnim {
     private int ticks;
     private int blend = 2;
     private double smoothedSpeed;
+    private boolean secondVariant;
 
     public Frame tick(double dx, double dz, long sinceTransform, boolean secondVariant) {
+        this.secondVariant = secondVariant;
         // Entity displacement is measured per game tick; convert it to blocks/sec.
         double instantaneousSpeed = Math.sqrt(dx * dx + dz * dz) * 20.0D;
         smoothedSpeed += (instantaneousSpeed - smoothedSpeed) * 0.5D;
@@ -175,7 +177,7 @@ public final class SteveAnim {
     }
 
     private Frame frame() {
-        return new Frame(state.animationName(false), state.loop, blend);
+        return new Frame(state.animationName(secondVariant), state.loop, blend);
     }
 
     private static int blendTicks(State from, State to) {
