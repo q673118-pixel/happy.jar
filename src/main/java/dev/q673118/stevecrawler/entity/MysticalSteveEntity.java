@@ -100,6 +100,13 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
         super.readAdditionalSaveData(input);
         int mode = input.getIntOr("SteveCrawlerMode", NORMAL);
         if (mode < NORMAL || mode > CRAWLER) mode = NORMAL;
+
+        // WATCHING is transient: its PlayerWatchGoal target is not serialized.
+        // Restoring this mode would leave the entity without a target and block
+        // both wandering and watch-goal reacquisition after a world reload.
+        // Return to NORMAL so the AI can select a visible Survival player again.
+        if (mode == WATCHING) mode = NORMAL;
+
         int variant = input.getIntOr("SteveCrawlerVariant", 0) == 1 ? 1 : 0;
 
         this.entityData.set(DATA_MODE, mode);
