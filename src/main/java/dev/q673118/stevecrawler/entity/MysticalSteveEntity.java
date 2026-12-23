@@ -257,7 +257,9 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
         public boolean canUse() {
             if (getMode() != CRAWLER) return false;
             target = level().getEntitiesOfClass(Player.class, getBoundingBox().inflate(DETECTION_RANGE),
-                            player -> isSurvivalPlayer(player) && hasLineOfSight(player))
+                            player -> isSurvivalPlayer(player)
+                                    && distanceToSqr(player) <= DETECTION_RANGE * DETECTION_RANGE
+                                    && hasLineOfSight(player))
                     .stream().min(Comparator.comparingDouble(MysticalSteveEntity.this::distanceToSqr))
                     .orElse(null);
             return target != null;
