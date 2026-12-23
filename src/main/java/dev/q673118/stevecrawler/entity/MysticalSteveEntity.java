@@ -14,8 +14,6 @@ import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.Goal;
-import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
-import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.ai.goal.RandomStrollGoal;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.player.Player;
@@ -147,18 +145,6 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
             @Override
             public boolean canContinueToUse() {
                 return getMode() == NORMAL && super.canContinueToUse();
-            }
-        });
-        this.goalSelector.addGoal(6, new LookAtPlayerGoal(this, Player.class, 8.0F) {
-            @Override
-            public boolean canUse() {
-                return getMode() == NORMAL && super.canUse();
-            }
-        });
-        this.goalSelector.addGoal(7, new RandomLookAroundGoal(this) {
-            @Override
-            public boolean canUse() {
-                return getMode() == NORMAL && super.canUse();
             }
         });
     }
@@ -296,84 +282,127 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
     }
 
     private final class CrawlerHuntGoal extends Goal {
+        private static final double REPATH_DISTANCE_SQR = 4.0D;
+        private static final int MIN_REPATH_INTERVAL = 10;
+        private static final int STUCK_RECOVERY_INTERVAL = 40;
+
         private Player target;
         private Vec3 lastKnownPosition;
+        private Vec3 lastPathTarget;
         private int lostSightTicks;
-        private int repathDelay;
+        private int repathCooldown;
         private int stuckRecoveryCooldown;
         private int attackCooldown;
 
         private CrawlerHuntGoal() {
+            // This goal owns movement and look only while hunting. During travel,
+            // navigation controls body yaw; look control is used only after stopping.
             setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
         }
 
         @Override
         public boolean canUse() {
             if (getMode() != CRAWLER) return false;
-            target = level().getEntitiesOfClass(Player.class, getBoundingBox().inflate(DETECTION_RANGE),
+            target = level().getEntitiesOfClass(Player.class,
+                            getBoundingBox().inflate(DETECTION_RANGE),
                             player -> isSurvivalPlayer(player)
                                     && distanceToSqr(player) <= DETECTION_RANGE * DETECTION_RANGE
                                     && hasLineOfSight(player))
-                    .stream().min(Comparator.comparingDouble(MysticalSteveEntity.this::distanceToSqr))
+                    .stream()
+                    .min(Comparator.comparingDouble(MysticalSteveEntity.this::distanceToSqr))
                     .orElse(null);
             return target != null;
         }
 
         @Override
         public boolean canContinueToUse() {
-            return getMode() == CRAWLER && target != null && isSurvivalPlayer(target)
+            return getMode() == CRAWLER
+                    && target != null
+                    && target.isAlive()
+                    && isSurvivalPlayer(target)
                     && distanceToSqr(target) <= DETECTION_RANGE * DETECTION_RANGE
                     && lostSightTicks <= 100;
         }
 
         @Override
         public void start() {
-            repathDelay = 0;
-            attackCooldown = 10;
             lostSightTicks = 0;
+            repathCooldown = 0;
+            stuckRecoveryCooldown = 0;
+            attackCooldown = 10;
             lastKnownPosition = target.position();
+            lastPathTarget = null;
+            updateHuntPath(true);
         }
 
         @Override
         public void tick() {
             if (target == null) return;
+
             boolean visible = hasLineOfSight(target);
             if (visible) {
                 lostSightTicks = 0;
                 lastKnownPosition = target.position();
-                getLookControl().setLookAt(target, 35.0F, 35.0F);
             } else {
                 lostSightTicks++;
             }
-            // Use bounding-box centers so contact-range attacks still register when the
-            // crawler and player are pressed against each other.
-            double distanceSqr = getBoundingBox().getCenter().distanceToSqr(target.getBoundingBox().getCenter());
 
-            // Minecraft's navigation detects when the mob remains near the path start.
-            // Recompute with a cooldown so a blocked route does not cause per-tick path work.
+            if (repathCooldown > 0) repathCooldown--;
             if (stuckRecoveryCooldown > 0) stuckRecoveryCooldown--;
-            if (getNavigation().isStuck() && stuckRecoveryCooldown <= 0) {
-                getNavigation().recomputePath();
-                stuckRecoveryCooldown = 40;
-                repathDelay = 0;
+
+            // Never steer the head toward a moving player while the body is following
+            // a route. That creates competing yaw inputs and visible snap-turns.
+            // When stopped, the head may settle toward the target smoothly.
+            Vec3 velocity = getDeltaMovement();
+            boolean moving = velocity.horizontalDistanceSqr() > 0.0025D
+                    || !getNavigation().isDone();
+            if (visible && !moving) {
+                getLookControl().setLookAt(target, 10.0F, 20.0F);
             }
 
-            // Keep full chase speed at every distance; briefly search the last visible position.
-            if (repathDelay-- <= 0) {
-                if (visible) {
-                    getNavigation().moveTo(target, 1.45D);
-                } else if (lastKnownPosition != null) {
-                    getNavigation().moveTo(lastKnownPosition.x, lastKnownPosition.y, lastKnownPosition.z, 1.45D);
-                }
-                repathDelay = 5;
+            boolean stuck = getNavigation().isStuck();
+            if (stuck && stuckRecoveryCooldown <= 0) {
+                getNavigation().recomputePath();
+                stuckRecoveryCooldown = STUCK_RECOVERY_INTERVAL;
+                repathCooldown = MIN_REPATH_INTERVAL;
+            } else {
+                updateHuntPath(false);
             }
+
+            double distanceSqr = getBoundingBox().getCenter()
+                    .distanceToSqr(target.getBoundingBox().getCenter());
 
             if (attackCooldown > 0) attackCooldown--;
-            if (visible && target.isAlive() && distanceSqr <= ATTACK_RANGE_SQR && attackCooldown <= 0) {
-                // Do not let navigation's zero-distance collision prevent the melee hit.
+            if (visible && target.isAlive()
+                    && distanceSqr <= ATTACK_RANGE_SQR
+                    && attackCooldown <= 0) {
                 doHurtTarget((ServerLevel) level(), target);
                 attackCooldown = ATTACK_COOLDOWN_TICKS;
             }
+        }
+
+        private void updateHuntPath(boolean force) {
+            if (target == null) return;
+
+            Vec3 destination = hasLineOfSight(target) ? target.position() : lastKnownPosition;
+            if (destination == null) return;
+
+            boolean destinationMoved = lastPathTarget == null
+                    || lastPathTarget.distanceToSqr(destination) >= REPATH_DISTANCE_SQR;
+            boolean pathFinished = getNavigation().isDone();
+
+            if (!force && repathCooldown > 0) return;
+            if (!force && !pathFinished && !destinationMoved) return;
+
+            if (hasLineOfSight(target)) {
+                getNavigation().moveTo(target, 1.45D);
+                lastPathTarget = target.position();
+            } else if (lastKnownPosition != null && (force || pathFinished || destinationMoved)) {
+                getNavigation().moveTo(lastKnownPosition.x, lastKnownPosition.y,
+                        lastKnownPosition.z, 1.45D);
+                lastPathTarget = lastKnownPosition;
+            }
+            repathCooldown = MIN_REPATH_INTERVAL;
         }
 
         @Override
@@ -381,7 +410,10 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
             getNavigation().stop();
             target = null;
             lastKnownPosition = null;
+            lastPathTarget = null;
             lostSightTicks = 0;
+            repathCooldown = 0;
+            stuckRecoveryCooldown = 0;
         }
     }
 }
