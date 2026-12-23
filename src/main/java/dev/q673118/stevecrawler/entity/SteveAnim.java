@@ -69,63 +69,63 @@ public final class SteveAnim {
         } else {
             switch (state) {
                 case STEVE_IDLE -> {
-                    if (moving) next = STEVE_START;
+                    if (moving) next = State.STEVE_START;
                 }
                 case STEVE_START -> {
-                    if (!moving) next = STEVE_STOP;
-                    else if (done) next = STEVE_WALK;
+                    if (!moving) next = State.STEVE_STOP;
+                    else if (done) next = State.STEVE_WALK;
                 }
                 case STEVE_WALK -> {
-                    if (!moving) next = STEVE_STOP;
+                    if (!moving) next = State.STEVE_STOP;
                 }
                 case STEVE_STOP -> {
-                    if (moving) next = STEVE_START;
-                    else if (done) next = STEVE_IDLE;
+                    if (moving) next = State.STEVE_START;
+                    else if (done) next = State.STEVE_IDLE;
                 }
                 case TRANSFORM -> {
-                    if (done) next = IDLE;
+                    if (done) next = State.IDLE;
                 }
                 case IDLE -> {
-                    if (running) next = RUN_START;
-                    else if (moving) next = WALK_START;
+                    if (running) next = State.RUN_START;
+                    else if (moving) next = State.WALK_START;
                 }
                 case WALK_START -> {
-                    if (!moving) next = WALK_STOP;
-                    else if (running) next = WALK_TO_RUN;
-                    else if (done) next = WALK;
+                    if (!moving) next = State.WALK_STOP;
+                    else if (running) next = State.WALK_TO_RUN;
+                    else if (done) next = State.WALK;
                 }
                 case WALK -> {
-                    if (!moving) next = WALK_STOP;
-                    else if (running) next = WALK_TO_RUN;
+                    if (!moving) next = State.WALK_STOP;
+                    else if (running) next = State.WALK_TO_RUN;
                 }
                 case WALK_STOP -> {
-                    if (running) next = RUN_START;
-                    else if (moving) next = WALK_START;
-                    else if (done) next = IDLE;
+                    if (running) next = State.RUN_START;
+                    else if (moving) next = State.WALK_START;
+                    else if (done) next = State.IDLE;
                 }
                 case RUN_START -> {
-                    if (!moving) next = RUN_STOP;
-                    else if (!running) next = RUN_TO_WALK;
-                    else if (done) next = RUN;
+                    if (!moving) next = State.RUN_STOP;
+                    else if (!running) next = State.RUN_TO_WALK;
+                    else if (done) next = State.RUN;
                 }
                 case WALK_TO_RUN -> {
-                    if (!moving) next = RUN_STOP;
-                    else if (!running) next = RUN_TO_WALK;
-                    else if (done) next = RUN;
+                    if (!moving) next = State.RUN_STOP;
+                    else if (!running) next = State.RUN_TO_WALK;
+                    else if (done) next = State.RUN;
                 }
                 case RUN -> {
-                    if (!moving) next = RUN_STOP;
-                    else if (!running) next = RUN_TO_WALK;
+                    if (!moving) next = State.RUN_STOP;
+                    else if (!running) next = State.RUN_TO_WALK;
                 }
                 case RUN_TO_WALK -> {
-                    if (!moving) next = WALK_STOP;
-                    else if (running) next = WALK_TO_RUN;
-                    else if (done) next = WALK;
+                    if (!moving) next = State.WALK_STOP;
+                    else if (running) next = State.WALK_TO_RUN;
+                    else if (done) next = State.WALK;
                 }
                 case RUN_STOP -> {
-                    if (running) next = RUN_START;
-                    else if (moving) next = WALK_START;
-                    else if (done) next = IDLE;
+                    if (running) next = State.RUN_START;
+                    else if (moving) next = State.WALK_START;
+                    else if (done) next = State.IDLE;
                 }
             }
         }
