@@ -59,6 +59,8 @@ public final class SteveAnim {
     private double smoothedSpeed;
     private boolean secondVariant;
     private boolean lockRunStart;
+    private int movementGraceTicks;
+    private int stationaryTicks;
 
     public Frame tick(double dx, double dz, long sinceTransform,
                       boolean secondVariant, double nearestPlayerDistance) {
@@ -67,8 +69,14 @@ public final class SteveAnim {
         double instantaneousSpeed = Math.sqrt(dx * dx + dz * dz) * 20.0D;
         smoothedSpeed += (instantaneousSpeed - smoothedSpeed) * 0.5D;
 
-        boolean moving = smoothedSpeed > (isStationaryState() ? 0.15D : 0.05D);
-        boolean running = smoothedSpeed > (isRunState() ? 2.2D : 2.7D);
+        boolean physicallyMoving = smoothedSpeed > (isStationaryState() ? 0.15D : 0.05D);
+        if (physicallyMoving) stationaryTicks = 0;
+        else stationaryTicks++;
+        boolean grace = movementGraceTicks > 0;
+        if (grace) movementGraceTicks--;
+        boolean moving = physicallyMoving || grace;
+        boolean running = smoothedSpeed > (isRunState() ? 2.2D : 2.7D)
+                || (grace && state == State.RUN);
         boolean playerClose = nearestPlayerDistance <= 10.0D;
 
         if (sinceTransform >= 0L) {
@@ -111,12 +119,12 @@ public final class SteveAnim {
                 }
             }
             case WALK -> {
-                if (!moving) next = State.WALK_STOP;
-                else if (running) next = State.WALK_TO_RUN;
+                if (!moving && stationaryTicks >= 4) next = State.WALK_STOP;
+                else if (moving && running) next = State.WALK_TO_RUN;
             }
             case RUN -> {
-                if (!moving) next = State.RUN_STOP;
-                else if (!running) next = State.RUN_TO_WALK;
+                if (!moving && stationaryTicks >= 4) next = State.RUN_STOP;
+                else if (moving && !running) next = State.RUN_TO_WALK;
             }
             default -> {
                 // Transform and finite transition clips are handled above.
@@ -154,6 +162,10 @@ public final class SteveAnim {
             blend = blendTicks(state, next);
             state = next;
             ticks = 0;
+            if (next == State.RUN || next == State.WALK) {
+                movementGraceTicks = 8;
+                stationaryTicks = 0;
+            }
             pendingState = switch (next) {
                 case STEVE_START -> State.STEVE_WALK;
                 case STEVE_STOP -> State.STEVE_IDLE;
