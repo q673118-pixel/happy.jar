@@ -98,20 +98,20 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
     @Override
     protected void readAdditionalSaveData(ValueInput input) {
         super.readAdditionalSaveData(input);
-        int mode = input.getInt("SteveCrawlerMode", NORMAL);
+        int mode = input.getIntOr("SteveCrawlerMode", NORMAL);
         if (mode < NORMAL || mode > CRAWLER) mode = NORMAL;
-        int variant = input.getInt("SteveCrawlerVariant", 0) == 1 ? 1 : 0;
+        int variant = input.getIntOr("SteveCrawlerVariant", 0) == 1 ? 1 : 0;
 
         this.entityData.set(DATA_MODE, mode);
         this.entityData.set(DATA_VARIANT, variant);
         this.entityData.set(DATA_TRANSFORM_START,
-                input.getLong("SteveCrawlerTransformStart", -1L));
+                input.getLongOr("SteveCrawlerTransformStart", -1L));
         this.transformationTicks = Math.max(0,
-                input.getInt("SteveCrawlerTransformRemaining", 0));
-        this.lockedYaw = input.getFloat("SteveCrawlerLockedYaw", getYRot());
-        this.lockedPitch = input.getFloat("SteveCrawlerLockedPitch", getXRot());
-        this.lockedHeadYaw = input.getFloat("SteveCrawlerLockedHeadYaw", getYHeadRot());
-        this.lockedBodyYaw = input.getFloat("SteveCrawlerLockedBodyYaw", this.yBodyRot);
+                input.getIntOr("SteveCrawlerTransformRemaining", 0));
+        this.lockedYaw = input.getFloatOr("SteveCrawlerLockedYaw", getYRot());
+        this.lockedPitch = input.getFloatOr("SteveCrawlerLockedPitch", getXRot());
+        this.lockedHeadYaw = input.getFloatOr("SteveCrawlerLockedHeadYaw", getYHeadRot());
+        this.lockedBodyYaw = input.getFloatOr("SteveCrawlerLockedBodyYaw", this.yBodyRot);
 
         // GeckoLib starts a newly loaded controller at the beginning of its clip.
         // Restart an in-progress transform with a matching full server timer so the
