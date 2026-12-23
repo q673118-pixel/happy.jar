@@ -400,6 +400,15 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
                     || lastPathTarget.distanceToSqr(destination) >= REPATH_DISTANCE_SQR;
             boolean pathFinished = getNavigation().isDone();
 
+            // Once the crawler reaches the last position where it saw the player,
+            // do not keep issuing an identical path every cooldown. Hold that point
+            // while the sight-loss timer runs; a newly visible target will refresh it.
+            boolean reachedLastKnownPosition = !hasLineOfSight(target)
+                    && pathFinished
+                    && lastPathTarget != null
+                    && lastPathTarget.distanceToSqr(destination) < 0.25D;
+            if (!force && reachedLastKnownPosition) return;
+
             if (!force && repathCooldown > 0) return;
             if (!force && !pathFinished && !destinationMoved) return;
 
