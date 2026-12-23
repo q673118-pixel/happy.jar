@@ -38,7 +38,6 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
     private static final int TRANSFORMING = 2;
     private static final int CRAWLER = 3;
     private static final double DETECTION_RANGE = 160.0D;
-    private static final double ATTACK_RANGE_SQR = 20.25D; // 4.5 blocks, including point-blank overlap
     private static final int ATTACK_COOLDOWN_TICKS = 20;
 
     private static final EntityDataAccessor<Integer> DATA_MODE =
@@ -67,7 +66,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
         return Mob.createMobAttributes()
                 .add(Attributes.MAX_HEALTH, 500.0D)
                 .add(Attributes.MOVEMENT_SPEED, 0.36D)
-                .add(Attributes.ATTACK_DAMAGE, 12.0D)
+                .add(Attributes.ATTACK_DAMAGE, 4.0D)
                 .add(Attributes.FOLLOW_RANGE, DETECTION_RANGE)
                 .add(Attributes.STEP_HEIGHT, 1.0D);
     }
@@ -350,9 +349,10 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
             if (repathCooldown > 0) repathCooldown--;
             if (stuckRecoveryCooldown > 0) stuckRecoveryCooldown--;
 
-            double distanceSqr = getBoundingBox().getCenter()
-                    .distanceToSqr(target.getBoundingBox().getCenter());
-            boolean inAttackRange = visible && distanceSqr <= ATTACK_RANGE_SQR;
+            // Use Minecraft's native melee hitbox test instead of measuring the
+            // distance between entity centers. Center-distance checks can allow
+            // hits through vertical gaps and behave poorly when hitboxes overlap.
+            boolean inAttackRange = visible && isWithinMeleeAttackRange(target);
 
             // At melee distance, stop pathing instead of repeatedly asking the
             // navigator to reach the target's occupied block. This prevents tiny
@@ -383,7 +383,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
 
             if (attackCooldown > 0) attackCooldown--;
             if (visible && target.isAlive()
-                    && distanceSqr <= ATTACK_RANGE_SQR
+                    && isWithinMeleeAttackRange(target)
                     && attackCooldown <= 0) {
                 doHurtTarget((ServerLevel) level(), target);
                 attackCooldown = ATTACK_COOLDOWN_TICKS;
