@@ -160,6 +160,21 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
                     this.getZ() - this.zo,
                     sinceTransform,
                     getVariant() == 1);
+        } else if (getMode() == CRAWLER) {
+            // Keep the rendered body aligned with its actual travel vector.
+            // This prevents head/look goals from making the large model swivel
+            // independently while the navigator is moving it along a path.
+            Vec3 velocity = getDeltaMovement();
+            if (velocity.horizontalDistanceSqr() > 0.0025D) {
+                float yaw = (float) (Math.atan2(velocity.z, velocity.x)
+                        * (180.0D / Math.PI)) - 90.0F;
+                setYRot(yaw);
+                setYBodyRot(yaw);
+                setYHeadRot(yaw);
+                yRotO = yaw;
+                yBodyRotO = yaw;
+                yHeadRotO = yaw;
+            }
         } else if (getMode() == TRANSFORMING) {
             // Restore the exact orientation every server tick, after AI/look control updates.
             setYRot(lockedYaw);
@@ -196,11 +211,24 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
         setDeltaMovement(0.0D, 0.0D, 0.0D);
     }
 
+    private void faceTarget(Player target) {
+        double dx = target.getX() - getX();
+        double dz = target.getZ() - getZ();
+        if (dx * dx + dz * dz < 1.0E-6D) return;
+        float yaw = (float) (Math.atan2(dz, dx) * (180.0D / Math.PI)) - 90.0F;
+        setYRot(yaw);
+        setYBodyRot(yaw);
+        setYHeadRot(yaw);
+        yRotO = yaw;
+        yBodyRotO = yaw;
+        yHeadRotO = yaw;
+    }
+
     private boolean isInCrawlerAttackRange(Player target) {
         // The rendered GeckoLib model is substantially larger than the physical
         // entity box. Expand the attack envelope so visible close contact can hit,
         // while keeping the check tied to actual target-box intersection.
-        return getBoundingBox().inflate(1.75D, 1.0D, 1.75D)
+        return getBoundingBox().inflate(3.5D, 2.5D, 3.5D)
                 .intersects(target.getBoundingBox());
     }
 
@@ -274,7 +302,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
             if (hasLineOfSight(target)) {
                 lostSightTicks = 0;
                 getLookControl().setLookAt(target, 30.0F, 30.0F);
-                if (distanceToSqr(target) <= 6.25D) beginTransformation();
+                if (distanceToSqr(target) <= 100.0D) beginTransformation();
             } else {
                 lostSightTicks++;
             }
@@ -304,7 +332,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
         private CrawlerHuntGoal() {
             // This goal owns movement and look only while hunting. During travel,
             // navigation controls body yaw; look control is used only after stopping.
-            setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
+            setFlags(EnumSet.of(Goal.Flag.MOVE));
         }
 
         @Override
@@ -367,7 +395,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
             // corrective paths from making the crawler pivot around the victim.
             if (inAttackRange) {
                 getNavigation().stop();
-                getLookControl().setLookAt(target, 10.0F, 20.0F);
+                faceTarget(target);
             } else {
                 Vec3 velocity = getDeltaMovement();
                 boolean moving = velocity.horizontalDistanceSqr() > 0.0025D
@@ -375,9 +403,6 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
 
                 // During travel, navigation owns body yaw. Do not let LookControl
                 // pull the head toward a moving target and fight the route direction.
-                if (visible && !moving) {
-                    getLookControl().setLookAt(target, 10.0F, 20.0F);
-                }
 
                 boolean stuck = getNavigation().isStuck();
                 if (stuck && stuckRecoveryCooldown <= 0) {
@@ -393,8 +418,13 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
             if (visible && target.isAlive()
                     && isInCrawlerAttackRange(target)
                     && attackCooldown <= 0) {
-                doHurtTarget((ServerLevel) level(), target);
-                attackCooldown = ATTACK_COOLDOWN_TICKS;
+                if (doHurtTarget((ServerLevel) level(), target)) {
+                    attackCooldown = ATTACK_COOLDOWN_TICKS;
+                } else {
+                    // Retry soon if the target was temporarily invulnerable or the
+                    // vanilla attack was rejected; do not silently consume a full cooldown.
+                    attackCooldown = 5;
+                }
             }
         }
 
