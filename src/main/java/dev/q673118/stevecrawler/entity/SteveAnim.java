@@ -40,8 +40,10 @@ public final class SteveAnim {
 
     public Frame tick(double dx, double dz, long sinceTransform, boolean second) {
         speed = (speed + Math.sqrt(dx * dx + dz * dz) * 20) / 2;
-        boolean move = speed > 0.05;
-        boolean run = speed > 2.5;
+        boolean move = speed > 0.04;
+        // dx/dz are measured per tick and converted to blocks per second above.
+        // The old 2.5 threshold caused ordinary pathfinding movement to be misclassified.
+        boolean run = speed > 3.5;
         boolean done = ++ticks >= state.length(second);
         State next = state;
 
