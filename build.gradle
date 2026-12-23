@@ -32,41 +32,13 @@ dependencies {
 }
 
 def modVersionForResources = project.mod_version
+def licenseArchiveName = project.base.archivesName.get()
 
 processResources {
     inputs.property "version", modVersionForResources
-
     filesMatching("fabric.mod.json") {
         expand "version": modVersionForResources
     }
-}
-
-
-def steveCrawlerSourceArchive = layout.projectDirectory.file("SteveCrawler_v23.zip")
-
-def unpackSteveCrawlerAssets = tasks.register("unpackSteveCrawlerAssets", Copy) {
-    from(zipTree(steveCrawlerSourceArchive)) {
-        include "stevecrawler.geo.json"
-        into "assets/stevecrawler/geckolib/models/entity"
-        rename { "mystical_steve.geo.json" }
-    }
-    from(zipTree(steveCrawlerSourceArchive)) {
-        include "stevecrawler.animation.json"
-        into "assets/stevecrawler/geckolib/animations/entity"
-        rename { "mystical_steve.animation.json" }
-    }
-    from(zipTree(steveCrawlerSourceArchive)) {
-        include "stevecrawler.png"
-        into "assets/stevecrawler/textures/entity"
-        rename { "mystical_steve.png" }
-    }
-    into layout.buildDirectory.dir("generated/stevecrawler-assets")
-    onlyIf { steveCrawlerSourceArchive.asFile.exists() }
-}
-
-tasks.named("processResources") {
-    dependsOn(unpackSteveCrawlerAssets)
-    from(unpackSteveCrawlerAssets)
 }
 
 tasks.withType(JavaCompile).configureEach {
@@ -82,6 +54,6 @@ java {
 
 jar {
     from("LICENSE") {
-        rename { "${it}_${project.base.archivesName.get()}" }
+        rename { "${it}_${licenseArchiveName}" }
     }
 }

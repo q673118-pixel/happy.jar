@@ -1,43 +1,31 @@
 # SteveCrawler — Fabric 1.21.11
 
-A Fabric horror entity mod for Minecraft Java 1.21.11.
+Fabric horror entity mod for Minecraft Java 1.21.11.
 
 ## Build
 
-- Minecraft: 1.21.11
-- Fabric Loader: 0.20.1
-- Fabric API: 0.141.7+1.21.11
-- Fabric Loom: 1.20.1
-- Java bytecode target: 21
-- Gradle runtime: 25 / Gradle 9.9.4
-- GeckoLib: 5.4.7 (bundled)
+- Minecraft 1.21.11
+- Fabric Loader 0.20.1
+- Fabric API 0.141.7+1.21.11
+- Fabric Loom 1.20.1
+- Java target 21
+- GeckoLib 5.4.7 (bundled)
 
-Run `gradle build`. GitHub Actions also builds the remapped JAR and uploads it as an artifact.
+Run `gradle build`. GitHub Actions builds the remapped JAR and uploads it as an artifact.
 
-## Current implementation
+## Entity behavior
 
-- Mystical Steve entity registration and default attributes.
-- Wandering AI; watches a visible Survival player and stops moving.
-- Starts one of two transformation variants when the player approaches.
-- Transformation timing follows the source animations: 10.4 s and 11.8 s.
-- GeckoLib animation state machine for Steve idle/walk, both transformations, and both crawler idle/walk variants.
-- Mystical Steve spawn egg, creative tab registration, client renderer, and RU/EN names.
+- Mystical Steve wanders until it sees a visible player in Survival mode.
+- It stops and watches the player.
+- When the player approaches within 2.5 blocks, one of two transformation variants is selected at random.
+- The transformation durations are 10.4 and 11.8 seconds.
+- The spawn egg is registered in the creative inventory.
+- RU/EN names are provided.
 
-## Importing the v23 source assets
+## Model conversion
 
-The original model and animation files are not checked into this repository yet. Upload the exact `SteveCrawler_v23.zip` archive to the repository root (same level as this README). The Gradle task `unpackSteveCrawlerAssets` automatically copies and renames these three files into GeckoLib's resource locations during `processResources`:
+The authoritative converted source is `mystical_steve_geckolib5.zip`. Its model contains 40 bones and 93 cubes; its animation file contains 21 animations. Both transformation variants are alternatives, not sequential phases.
 
-- `stevecrawler.geo.json` → `assets/stevecrawler/geckolib/models/entity/mystical_steve.geo.json`
-- `stevecrawler.animation.json` → `assets/stevecrawler/geckolib/animations/entity/mystical_steve.animation.json`
-- `stevecrawler.png` → `assets/stevecrawler/textures/entity/mystical_steve.png`
+GeckoLib 5 expects model and animation resources under `assets/<modid>/geckolib/`, and the entity texture under `assets/<modid>/textures/entity/`.
 
-The archive's bone hierarchy and animation keyframes are not rewritten by this import step. If the archive is absent, the task is skipped; the project can compile, but the entity will not have its final model/animation resources at runtime.
-
-## Stages
-
-1. Project bootstrap and Fabric build configuration.
-2. Source geometry and texture import.
-3. GeckoLib animation integration and entity AI.
-4. Spawn egg, resource validation, and in-game QA.
-
-The source assets and an in-game client test are still required before calling the port complete.
+The conversion is not considered complete until the model, animation and texture files are packaged in the mod and the in-game renderer is tested.

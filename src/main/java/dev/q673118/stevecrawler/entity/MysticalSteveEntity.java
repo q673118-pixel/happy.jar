@@ -40,25 +40,12 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
             SynchedEntityData.defineId(MysticalSteveEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> DATA_VARIANT =
             SynchedEntityData.defineId(MysticalSteveEntity.class, EntityDataSerializers.INT);
-
-    private static final RawAnimation STEVE_IDLE =
-            RawAnimation.begin().thenLoop("animation.stevecrawler.idle_steve");
-    private static final RawAnimation STEVE_WALK =
-            RawAnimation.begin().thenLoop("animation.stevecrawler.walk_steve");
-    private static final RawAnimation TRANSFORM_A =
-            RawAnimation.begin().thenPlay("animation.stevecrawler.transform");
-    private static final RawAnimation TRANSFORM_B =
-            RawAnimation.begin().thenPlay("animation.stevecrawler.transform_2");
-    private static final RawAnimation CRAWLER_IDLE_A =
-            RawAnimation.begin().thenLoop("animation.stevecrawler.idle_crawler");
-    private static final RawAnimation CRAWLER_WALK_A =
-            RawAnimation.begin().thenLoop("animation.stevecrawler.walk_crawler");
-    private static final RawAnimation CRAWLER_IDLE_B =
-            RawAnimation.begin().thenLoop("animation.stevecrawler.idle_crawler_2");
-    private static final RawAnimation CRAWLER_WALK_B =
-            RawAnimation.begin().thenLoop("animation.stevecrawler.walk_crawler_2");
+    private static final EntityDataAccessor<Long> DATA_TRANSFORM_START =
+            SynchedEntityData.defineId(MysticalSteveEntity.class, EntityDataSerializers.LONG);
 
     private final AnimatableInstanceCache geoCache = GeckoLibUtil.createInstanceCache(this);
+    private final SteveAnim animationState = new SteveAnim();
+    private SteveAnim.Frame animationFrame = new SteveAnim.Frame("idle_steve", true, 2);
     private int transformationTicks;
 
     public MysticalSteveEntity(EntityType<? extends PathfinderMob> type, Level level) {
@@ -78,6 +65,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
         super.defineSynchedData(builder);
         builder.define(DATA_MODE, NORMAL);
         builder.define(DATA_VARIANT, 0);
+        builder.define(DATA_TRANSFORM_START, -1L);
     }
 
     @Override
@@ -92,10 +80,17 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
     @Override
     public void tick() {
         super.tick();
-        if (!this.level().isClientSide() && getMode() == TRANSFORMING) {
-            if (transformationTicks > 0) {
-                transformationTicks--;
-            }
+        if (this.level().isClientSide()) {
+            long startedAt = this.entityData.get(DATA_TRANSFORM_START);
+            long sinceTransform = startedAt < 0L ? -1L
+                    : Math.max(0L, this.level().getGameTime() - startedAt);
+            this.animationFrame = this.animationState.tick(
+                    this.getX() - this.xo,
+                    this.getZ() - this.zo,
+                    sinceTransform,
+                    getVariant() == 1);
+        } else if (getMode() == TRANSFORMING) {
+            if (transformationTicks > 0) transformationTicks--;
             if (transformationTicks <= 0) {
                 setMode(CRAWLER);
                 SteveCrawlerMod.LOGGER.debug("Mystical Steve finished transformation; variant={}", getVariant());
@@ -104,48 +99,31 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
     }
 
     private void beginTransformation() {
-        if (getMode() == TRANSFORMING || getMode() == CRAWLER) {
-            return;
-        }
+        if (getMode() == TRANSFORMING || getMode() == CRAWLER) return;
         int variant = this.random.nextBoolean() ? 1 : 0;
         this.entityData.set(DATA_VARIANT, variant);
+        this.entityData.set(DATA_TRANSFORM_START, this.level().getGameTime());
         this.entityData.set(DATA_MODE, TRANSFORMING);
         this.transformationTicks = variant == 0 ? 208 : 236;
         this.getNavigation().stop();
     }
 
-    private int getMode() {
-        return this.entityData.get(DATA_MODE);
-    }
-
-    private int getVariant() {
-        return this.entityData.get(DATA_VARIANT);
-    }
-
-    private void setMode(int mode) {
-        this.entityData.set(DATA_MODE, mode);
-    }
+    private int getMode() { return this.entityData.get(DATA_MODE); }
+    private int getVariant() { return this.entityData.get(DATA_VARIANT); }
+    private void setMode(int mode) { this.entityData.set(DATA_MODE, mode); }
 
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>("main", 5, this::animationPredicate));
+        controllers.add(new AnimationController<>("main", 2, this::animationPredicate));
     }
 
     private PlayState animationPredicate(AnimationTest<MysticalSteveEntity> state) {
-        int mode = getMode();
-        if (mode == TRANSFORMING) {
-            return state.setAndContinue(getVariant() == 0 ? TRANSFORM_A : TRANSFORM_B);
-        }
-        if (mode == CRAWLER) {
-            if (state.isMoving()) {
-                return state.setAndContinue(getVariant() == 0 ? CRAWLER_WALK_A : CRAWLER_WALK_B);
-            }
-            return state.setAndContinue(getVariant() == 0 ? CRAWLER_IDLE_A : CRAWLER_IDLE_B);
-        }
-        if (state.isMoving() && mode != WATCHING) {
-            return state.setAndContinue(STEVE_WALK);
-        }
-        return state.setAndContinue(STEVE_IDLE);
+        SteveAnim.Frame frame = this.animationFrame;
+        state.controller().setTransitionTicks(frame.blend());
+        RawAnimation animation = RawAnimation.begin();
+        return state.setAndContinue(frame.loop()
+                ? animation.thenLoop(frame.name())
+                : animation.thenPlayAndHold(frame.name()));
     }
 
     @Override
@@ -162,9 +140,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
 
         @Override
         public boolean canUse() {
-            if (getMode() >= TRANSFORMING) {
-                return false;
-            }
+            if (getMode() >= TRANSFORMING) return false;
             this.target = level().getEntitiesOfClass(Player.class,
                             getBoundingBox().inflate(10.0D),
                             player -> isSurvivalPlayer(player) && hasLineOfSight(player))
@@ -190,28 +166,20 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
 
         @Override
         public void tick() {
-            if (this.target == null) {
-                return;
-            }
+            if (this.target == null) return;
             getNavigation().stop();
             getLookControl().setLookAt(this.target, 30.0F, 30.0F);
-            if (distanceToSqr(this.target) <= 6.25D) {
-                beginTransformation();
-            }
+            if (distanceToSqr(this.target) <= 6.25D) beginTransformation();
         }
 
         @Override
         public void stop() {
             this.target = null;
-            if (getMode() == WATCHING) {
-                setMode(NORMAL);
-            }
+            if (getMode() == WATCHING) setMode(NORMAL);
         }
 
         private boolean isSurvivalPlayer(Player player) {
-            if (player.isCreative() || player.isSpectator()) {
-                return false;
-            }
+            if (player.isCreative() || player.isSpectator()) return false;
             return !(player instanceof ServerPlayer serverPlayer)
                     || serverPlayer.gameMode.getGameModeForPlayer() == GameType.SURVIVAL;
         }
