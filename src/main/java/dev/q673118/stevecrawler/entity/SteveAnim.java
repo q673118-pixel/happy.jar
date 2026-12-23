@@ -9,7 +9,7 @@ package dev.q673118.stevecrawler.entity;
 public final class SteveAnim {
     public enum State {
         POSE_STEVE("pose_steve", true, 20, false),
-        STEVE_IDLE("idle_steve", true, 0, false),
+        STEVE_IDLE("idle_steve_new", true, 0, false),
         STEVE_START("steve_walk_start", false, 6, false),
         STEVE_WALK("walk_steve", true, 0, false),
         STEVE_STOP("steve_walk_stop", false, 12, false),
@@ -58,7 +58,7 @@ public final class SteveAnim {
     private double smoothedSpeed;
     private boolean secondVariant;
 
-    public Frame tick(double dx, double dz, long sinceTransform, boolean secondVariant) {
+    public Frame tick(double dx, double dz, long sinceTransform, boolean secondVariant, boolean playerClose) {
         this.secondVariant = secondVariant;
         // Entity displacement is measured per game tick; convert it to blocks/sec.
         double instantaneousSpeed = Math.sqrt(dx * dx + dz * dz) * 20.0D;
@@ -86,6 +86,10 @@ public final class SteveAnim {
             if (ticks < state.durationTicks(secondVariant)) return frame();
             return enter(afterTransition(state, moving, running));
         }
+
+        // At melee distance the crawler should hold its idle loop instead of
+        // spuriously starting another run transition from residual movement.
+        if (state == State.IDLE && playerClose) return frame();
 
         State next = state;
         switch (state) {
