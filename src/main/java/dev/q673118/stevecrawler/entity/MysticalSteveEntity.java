@@ -37,7 +37,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
     private static final int WATCHING = 1;
     private static final int TRANSFORMING = 2;
     private static final int CRAWLER = 3;
-    private static final double DETECTION_RANGE = 50.0D;
+    private static final double DETECTION_RANGE = 160.0D;
     private static final double ATTACK_RANGE_SQR = 20.25D; // 4.5 blocks, including point-blank overlap
     private static final int ATTACK_COOLDOWN_TICKS = 20;
 
@@ -199,7 +199,9 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
         public boolean canUse() {
             if (getMode() >= TRANSFORMING) return false;
             target = level().getEntitiesOfClass(Player.class, getBoundingBox().inflate(DETECTION_RANGE),
-                            player -> isSurvivalPlayer(player) && hasLineOfSight(player))
+                            player -> isSurvivalPlayer(player)
+                                    && distanceToSqr(player) <= DETECTION_RANGE * DETECTION_RANGE
+                                    && hasLineOfSight(player))
                     .stream().min(Comparator.comparingDouble(MysticalSteveEntity.this::distanceToSqr))
                     .orElse(null);
             return target != null;
