@@ -52,7 +52,7 @@ public final class SteveAnim {
 
     public record Frame(String name, boolean loop, int blend) {}
 
-    private State state = State.POSE_STEVE;
+    private State state = State.STEVE_IDLE;
     private int ticks;
     private int blend = 2;
     private double smoothedSpeed;
@@ -77,14 +77,6 @@ public final class SteveAnim {
             if (state == State.TRANSFORM || !state.crawlerClip) {
                 return enter(State.IDLE);
             }
-        }
-
-        // The initial pose is a looping source clip, intentionally shown for 1 sec.
-        if (state == State.POSE_STEVE) {
-            ticks++;
-            if (moving) return enter(State.STEVE_START);
-            if (ticks >= state.durationTicks) return enter(State.STEVE_IDLE);
-            return frame();
         }
 
         // Never interrupt a finite transition clip. Queue no stale target: when it
