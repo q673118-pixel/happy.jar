@@ -41,4 +41,4 @@ Expected resource paths:
 - Animations: `src/main/resources/assets/stevecrawler/geckolib/animations/entity/mystical_steve.animation.json`
 - Texture: `src/main/resources/assets/stevecrawler/textures/entity/mystical_steve.png`
 
-The latest supplied animation archive was inspected: it contains one 40-bone model, a 512×512 RGBA texture, and 25 animation clips. The ZIP extraction dependency has been removed from Gradle. The three binary/JSON assets still need to be committed at the resource paths above before the JAR is self-contained; this is tracked as unfinished work rather than described as complete.
+The committed GeckoLib resources contain one 40-bone model, a 512×512 RGBA texture, and 21 animation clips. The model, animation JSON, and texture are committed at the resource paths above. The animation state machine selects only clips that exist in the committed animation file.
