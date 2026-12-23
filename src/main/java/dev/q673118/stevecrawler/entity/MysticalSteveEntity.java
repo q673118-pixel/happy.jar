@@ -38,7 +38,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
     private static final int TRANSFORMING = 2;
     private static final int CRAWLER = 3;
     private static final double DETECTION_RANGE = 160.0D;
-    private static final int ATTACK_COOLDOWN_TICKS = 20;
+    private static final int ATTACK_COOLDOWN_TICKS = 10;
 
     private static final EntityDataAccessor<Integer> DATA_MODE =
             SynchedEntityData.defineId(MysticalSteveEntity.class, EntityDataSerializers.INT);
@@ -49,7 +49,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
 
     private final AnimatableInstanceCache geoCache = GeckoLibUtil.createInstanceCache(this);
     private final SteveAnim animationState = new SteveAnim();
-    private SteveAnim.Frame animationFrame = new SteveAnim.Frame("idle_steve", true, 2);
+    private SteveAnim.Frame animationFrame = new SteveAnim.Frame("idle_steve_new", true, 2);
     private int transformationTicks;
     private float lockedYaw;
     private float lockedPitch;
@@ -66,7 +66,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
         return Mob.createMobAttributes()
                 .add(Attributes.MAX_HEALTH, 500.0D)
                 .add(Attributes.MOVEMENT_SPEED, 0.36D)
-                .add(Attributes.ATTACK_DAMAGE, 12.0D)
+                .add(Attributes.ATTACK_DAMAGE, 24.0D)
                 .add(Attributes.FOLLOW_RANGE, DETECTION_RANGE)
                 .add(Attributes.STEP_HEIGHT, 1.0D);
     }
@@ -155,11 +155,15 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
             long startedAt = this.entityData.get(DATA_TRANSFORM_START);
             long sinceTransform = startedAt < 0L ? -1L
                     : Math.max(0L, this.level().getGameTime() - startedAt);
+            boolean playerClose = this.level().players().stream()
+                    .anyMatch(player -> isSurvivalPlayer(player)
+                            && this.distanceToSqr(player) <= 16.0D);
             this.animationFrame = this.animationState.tick(
                     this.getX() - this.xo,
                     this.getZ() - this.zo,
                     sinceTransform,
-                    getVariant() == 1);
+                    getVariant() == 1,
+                    playerClose);
         } else if (getMode() == CRAWLER) {
             // Keep the rendered body aligned with its actual travel vector.
             // This prevents head/look goals from making the large model swivel
