@@ -1,25 +1,24 @@
 package dev.q673118.stevecrawler.entity;
 
-/** Client-side animation state machine converted from the source Bedrock animation controller. */
+/** Client-side animation state machine for Steve and crawler locomotion. */
 public final class SteveAnim {
     public enum State {
-        STEVE_IDLE("idle_steve", true, 0, 2), STEVE_START("steve_walk_start", false, 6, 2),
-        STEVE_WALK("walk_steve", true, 0, 2), STEVE_STOP("steve_walk_stop", false, 6, 2),
-        TRANSFORM("transform", false, 208, 3), IDLE("idle_crawler", true, 0, 5),
-        WALK("walk_crawler", true, 0, 5), RUN_START("run_start", false, 8, 2),
-        WALK_TO_RUN("walk_to_run", false, 6, 2), RUN("run_crawler", true, 0, 2),
-        RUN_STOP("run_stop", false, 10, 2), RUN_TO_WALK("run_to_walk", false, 8, 2);
+        STEVE_IDLE("idle_steve", true, 0), STEVE_START("steve_walk_start", false, 6),
+        STEVE_WALK("walk_steve", true, 0), STEVE_STOP("steve_walk_stop", false, 12),
+        TRANSFORM("transform", false, 208), IDLE("idle_crawler", true, 0),
+        WALK("walk_crawler", true, 0), RUN_START("run_start", false, 8),
+        WALK_TO_RUN("walk_to_run", false, 6), RUN("run_crawler", true, 0),
+        RUN_STOP("run_stop", false, 16), RUN_TO_WALK("run_to_walk", false, 8),
+        WALK_STOP("walk_stop", false, 12), WALK_START("walk_start", false, 8);
 
         final String anim;
         public final boolean loop;
         final int length;
-        final int blend;
 
-        State(String anim, boolean loop, int length, int blend) {
+        State(String anim, boolean loop, int length) {
             this.anim = anim;
             this.loop = loop;
             this.length = length;
-            this.blend = blend;
         }
 
         public String anim(boolean second) {
@@ -35,19 +34,21 @@ public final class SteveAnim {
 
     private State state = State.STEVE_IDLE;
     private int ticks;
-    private int blend = 2;
+    private int blend = 4;
     private double speed;
 
     public Frame tick(double dx, double dz, long sinceTransform, boolean second) {
-        speed = (speed + Math.sqrt(dx * dx + dz * dz) * 20) / 2;
-        boolean move = speed > 0.04;
-        // dx/dz are measured per tick and converted to blocks per second above.
-        // The old 2.5 threshold caused ordinary pathfinding movement to be misclassified.
-        boolean run = speed > 3.5;
-        boolean done = ++ticks >= state.length(second);
+        // dx/dz are per-tick displacement; convert to blocks per second and smooth it.
+        speed = (speed + Math.sqrt(dx * dx + dz * dz) * 20.0D) / 2.0D;
+        boolean wasStill = state == State.STEVE_IDLE || state == State.STEVE_STOP
+                || state == State.IDLE || state == State.WALK_STOP || state == State.RUN_STOP;
+        boolean wasRun = state == State.RUN || state == State.RUN_START || state == State.WALK_TO_RUN;
+        boolean move = speed > (wasStill ? 0.15D : 0.05D);
+        boolean run = speed > (wasRun ? 2.2D : 2.7D);
+        boolean done = ++ticks >= state.length(second) + blend;
         State next = state;
 
-        if (state.ordinal() < State.TRANSFORM.ordinal() && sinceTransform >= 0) {
+        if (state.ordinal() < State.TRANSFORM.ordinal() && sinceTransform >= 0L) {
             next = sinceTransform < State.TRANSFORM.length(second) ? State.TRANSFORM : State.IDLE;
         } else {
             switch (state) {
@@ -56,21 +57,35 @@ public final class SteveAnim {
                 case STEVE_WALK -> { if (!move) next = State.STEVE_STOP; }
                 case STEVE_STOP -> { if (done) next = State.STEVE_IDLE; else if (move) next = State.STEVE_START; }
                 case TRANSFORM -> { if (done) next = State.IDLE; }
-                case IDLE -> { if (run) next = State.RUN_START; else if (move) next = State.WALK; }
-                case WALK -> { if (run) next = State.WALK_TO_RUN; else if (!move) next = State.IDLE; }
-                case RUN_START -> { if (done) next = State.RUN; else if (!move) next = State.IDLE; }
-                case WALK_TO_RUN -> { if (done) next = State.RUN; else if (!run) next = State.WALK; }
+                case IDLE -> { if (run) next = State.RUN_START; else if (move) next = State.WALK_START; }
+                case WALK_START -> { if (run) next = State.WALK_TO_RUN; else if (!move) next = State.WALK_STOP; else if (done) next = State.WALK; }
+                case WALK -> { if (run) next = State.WALK_TO_RUN; else if (!move) next = State.WALK_STOP; }
+                case WALK_STOP -> { if (run) next = State.RUN_START; else if (move) next = State.WALK; else if (done) next = State.IDLE; }
+                case RUN_START -> { if (done) next = State.RUN; else if (!move) next = State.RUN_STOP; }
+                case WALK_TO_RUN -> { if (done) next = State.RUN; else if (!move) next = State.RUN_STOP; else if (!run) next = State.WALK; }
                 case RUN -> { if (!move) next = State.RUN_STOP; else if (!run) next = State.RUN_TO_WALK; }
                 case RUN_STOP -> { if (run) next = State.RUN_START; else if (done) next = State.IDLE; else if (move) next = State.WALK; }
-                case RUN_TO_WALK -> { if (run) next = State.WALK_TO_RUN; else if (done) next = State.WALK; else if (!move) next = State.IDLE; }
+                case RUN_TO_WALK -> { if (run) next = State.WALK_TO_RUN; else if (done) next = State.WALK; else if (!move) next = State.WALK_STOP; }
             }
         }
 
         if (next != state) {
-            blend = state.blend;
+            blend = blendTicks(state, next);
             state = next;
             ticks = 0;
         }
         return new Frame(state.anim(second), state.loop, blend);
+    }
+
+    private static int blendTicks(State from, State to) {
+        return switch (to) {
+            case TRANSFORM -> 6;
+            case RUN, RUN_START, WALK_TO_RUN -> 3;
+            case STEVE_STOP, WALK_STOP, RUN_STOP -> 6;
+            case STEVE_IDLE, IDLE -> from == State.TRANSFORM ? 6 : 3;
+            case STEVE_WALK, WALK -> from == State.STEVE_START || from == State.WALK_START
+                    || from == State.RUN_TO_WALK ? 2 : 5;
+            default -> 5;
+        };
     }
 }
