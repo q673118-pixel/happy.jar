@@ -66,9 +66,14 @@ public final class SteveAnim {
         State next = state;
 
         // A server-synchronized timestamp owns the entire transformation window.
-        if (sinceTransform >= 0L && state.crawlerClip) {
-            next = sinceTransform < State.TRANSFORM.durationTicks(secondVariant)
-                    ? State.TRANSFORM : State.IDLE;
+        if (sinceTransform >= 0L
+                && sinceTransform < State.TRANSFORM.durationTicks(secondVariant)) {
+            next = State.TRANSFORM;
+        } else if (sinceTransform >= 0L && !state.crawlerClip) {
+            // A late client update must still enter the crawler form, not resume Steve.
+            next = State.IDLE;
+        } else if (state == State.TRANSFORM) {
+            next = State.IDLE;
         } else {
             switch (state) {
                 case POSE_STEVE -> {
