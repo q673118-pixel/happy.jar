@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "id": "stevecrawler",
   "version": "${version}",
-  "name": "SteveCrawler",
-  "description": "A Minecraft horror entity with two randomized transformation variants.",
+  "name": "Happy",
+  "description": "Happy: a Minecraft horror mod featuring a mysterious entity and two randomized transformation variants.",
   "authors": [
     "q673118-pixel"
   ],
