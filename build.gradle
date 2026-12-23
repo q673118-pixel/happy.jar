@@ -84,19 +84,23 @@ tasks.register("patchSmoothAnimations") {
         clips.each { clipName, cfg ->
             [false, true].each { second ->
                 def name = second ? "${clipName}_2" : clipName
-                def sign = second ? -1.0 : 1.0
-                def swing = cfg.swing * sign
-                def half = cfg.length / 2.0
-                baseData.animations[name] = [
-                    animation_length: cfg.length,
-                    loop: false,
-                    bones: [
-                        front_left_seg1: [rotation: ["0.0": [0, 0, -swing], "${half}": [0, 0, swing], "${cfg.length}": [0, 0, 0]]],
-                        front_right_seg1: [rotation: ["0.0": [0, 0, swing], "${half}": [0, 0, -swing], "${cfg.length}": [0, 0, 0]]],
-                        back_left_seg1: [rotation: ["0.0": [0, 0, swing], "${half}": [0, 0, -swing], "${cfg.length}": [0, 0, 0]]],
-                        back_right_seg1: [rotation: ["0.0": [0, 0, -swing], "${half}": [0, 0, swing], "${cfg.length}": [0, 0, 0]]]
+                // Keep clips from the imported animation archive. Only synthesize a
+                // transition if that exact variant is genuinely absent.
+                if (!baseData.animations.containsKey(name)) {
+                    def sign = second ? -1.0 : 1.0
+                    def swing = cfg.swing * sign
+                    def half = cfg.length / 2.0
+                    baseData.animations[name] = [
+                        animation_length: cfg.length,
+                        loop: false,
+                        bones: [
+                            front_left_seg1: [rotation: ["0.0": [0, 0, -swing], "${half}": [0, 0, swing], "${cfg.length}": [0, 0, 0]]],
+                            front_right_seg1: [rotation: ["0.0": [0, 0, swing], "${half}": [0, 0, -swing], "${cfg.length}": [0, 0, 0]]],
+                            back_left_seg1: [rotation: ["0.0": [0, 0, swing], "${half}": [0, 0, -swing], "${cfg.length}": [0, 0, 0]]],
+                            back_right_seg1: [rotation: ["0.0": [0, 0, -swing], "${half}": [0, 0, swing], "${cfg.length}": [0, 0, 0]]]
+                        ]
                     ]
-                ]
+                }
             }
         }
 
