@@ -19,6 +19,7 @@ import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.animatable.manager.AnimatableManager;
@@ -127,6 +128,11 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
             setXRot(lockedPitch);
             setYHeadRot(lockedHeadYaw);
             setYBodyRot(lockedBodyYaw);
+            // Lock interpolation endpoints as well, preventing a one-frame client-side turn.
+            yRotO = lockedYaw;
+            xRotO = lockedPitch;
+            yHeadRotO = lockedHeadYaw;
+            yBodyRotO = lockedBodyYaw;
             getNavigation().stop();
             setDeltaMovement(0.0D, getDeltaMovement().y, 0.0D);
             if (transformationTicks > 0) transformationTicks--;
@@ -142,7 +148,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
         lockedYaw = getYRot();
         lockedPitch = getXRot();
         lockedHeadYaw = getYHeadRot();
-        lockedBodyYaw = getYBodyRot();
+        lockedBodyYaw = this.yBodyRot;
         int variant = this.random.nextBoolean() ? 1 : 0;
         this.entityData.set(DATA_VARIANT, variant);
         this.entityData.set(DATA_TRANSFORM_START, this.level().getGameTime());
@@ -183,6 +189,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
 
     private final class PlayerWatchGoal extends Goal {
         private Player target;
+        private int lostSightTicks;
 
         private PlayerWatchGoal() {
             setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
@@ -202,12 +209,13 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
         public boolean canContinueToUse() {
             return target != null && target.isAlive() && isSurvivalPlayer(target)
                     && distanceToSqr(target) <= DETECTION_RANGE * DETECTION_RANGE
-                    && getMode() < TRANSFORMING;
+                    && lostSightTicks <= 40 && getMode() < TRANSFORMING;
         }
 
         @Override
         public void start() {
             getNavigation().stop();
+            lostSightTicks = 0;
             setMode(WATCHING);
         }
 
@@ -215,19 +223,27 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
         public void tick() {
             if (target == null) return;
             getNavigation().stop();
-            getLookControl().setLookAt(target, 30.0F, 30.0F);
-            if (distanceToSqr(target) <= 6.25D) beginTransformation();
+            if (hasLineOfSight(target)) {
+                lostSightTicks = 0;
+                getLookControl().setLookAt(target, 30.0F, 30.0F);
+                if (distanceToSqr(target) <= 6.25D) beginTransformation();
+            } else {
+                lostSightTicks++;
+            }
         }
 
         @Override
         public void stop() {
             target = null;
+            lostSightTicks = 0;
             if (getMode() == WATCHING) setMode(NORMAL);
         }
     }
 
     private final class CrawlerHuntGoal extends Goal {
         private Player target;
+        private Vec3 lastKnownPosition;
+        private int lostSightTicks;
         private int repathDelay;
         private int attackCooldown;
 
@@ -248,29 +264,43 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
         @Override
         public boolean canContinueToUse() {
             return getMode() == CRAWLER && target != null && isSurvivalPlayer(target)
-                    && distanceToSqr(target) <= DETECTION_RANGE * DETECTION_RANGE;
+                    && distanceToSqr(target) <= DETECTION_RANGE * DETECTION_RANGE
+                    && lostSightTicks <= 100;
         }
 
         @Override
         public void start() {
             repathDelay = 0;
             attackCooldown = 10;
+            lostSightTicks = 0;
+            lastKnownPosition = target.position();
         }
 
         @Override
         public void tick() {
             if (target == null) return;
-            getLookControl().setLookAt(target, 35.0F, 35.0F);
+            boolean visible = hasLineOfSight(target);
+            if (visible) {
+                lostSightTicks = 0;
+                lastKnownPosition = target.position();
+                getLookControl().setLookAt(target, 35.0F, 35.0F);
+            } else {
+                lostSightTicks++;
+            }
             double distanceSqr = distanceToSqr(target);
 
-            // One constant high chase multiplier: it never slows down at 4-5 blocks.
+            // Keep full chase speed at every distance; briefly search the last visible position.
             if (repathDelay-- <= 0) {
-                getNavigation().moveTo(target, 1.45D);
+                if (visible) {
+                    getNavigation().moveTo(target, 1.45D);
+                } else if (lastKnownPosition != null) {
+                    getNavigation().moveTo(lastKnownPosition.x, lastKnownPosition.y, lastKnownPosition.z, 1.45D);
+                }
                 repathDelay = 5;
             }
 
             if (attackCooldown > 0) attackCooldown--;
-            if (distanceSqr <= ATTACK_RANGE_SQR && hasLineOfSight(target) && attackCooldown <= 0) {
+            if (visible && distanceSqr <= ATTACK_RANGE_SQR && attackCooldown <= 0) {
                 doHurtTarget((ServerLevel) level(), target);
                 attackCooldown = ATTACK_COOLDOWN_TICKS;
             }
@@ -280,6 +310,8 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
         public void stop() {
             getNavigation().stop();
             target = null;
+            lastKnownPosition = null;
+            lostSightTicks = 0;
         }
     }
 }
