@@ -13,17 +13,17 @@ import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.ai.goal.RandomStrollGoal;
 import net.minecraft.world.entity.ai.goal.Goal;
-import net.minecraft.world.entity.monster.PathfinderMob;
+import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
-import software.bernie.geckolib.animation.AnimatableManager;
+import software.bernie.geckolib.animatable.manager.AnimatableManager;
 import software.bernie.geckolib.animation.AnimationController;
-import software.bernie.geckolib.animation.AnimationState;
-import software.bernie.geckolib.animation.PlayState;
+import software.bernie.geckolib.animation.AnimationTest;
+import software.bernie.geckolib.animation.object.PlayState;
 import software.bernie.geckolib.animation.RawAnimation;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
@@ -63,7 +63,6 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
 
     public MysticalSteveEntity(EntityType<? extends PathfinderMob> type, Level level) {
         super(type, level);
-        this.xpReward = 0;
     }
 
     public static AttributeSupplier.Builder createAttributes() {
@@ -129,10 +128,10 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
 
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>(this, "main", 5, this::animationPredicate));
+        controllers.add(new AnimationController<>("main", 5, this::animationPredicate));
     }
 
-    private <E extends MysticalSteveEntity> PlayState animationPredicate(AnimationState<E> state) {
+    private PlayState animationPredicate(AnimationTest<MysticalSteveEntity> state) {
         int mode = getMode();
         if (mode == TRANSFORMING) {
             return state.setAndContinue(getVariant() == 0 ? TRANSFORM_A : TRANSFORM_B);
