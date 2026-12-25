@@ -33,10 +33,11 @@ The tool fetches the exact SDK into `.horizon/sdk/`; that directory is intention
 - [x] Original model, animation JSON and textures copied as source references/assets.
 - [x] Declare the custom living entity and custom spawn egg.
 - [x] Convert the GeckoLib geometry into Horizon `ModelPart` polygons and register a native renderer.
-- [x] Port a first Steve walk-cycle pose using Horizon's living render state.
+- [x] Pack all 25 source clips into a compact runtime animation bank and add linear keyframe interpolation.
+- [x] Drive Steve idle/start/walk/stop clips from Horizon's living render state.
 - [x] Add a 150-block player acquisition goal and target-locked pursuit goal.
 - [x] Override the living entity's size to 1.0 × 2.25 blocks and set its eye height.
-- [ ] Port crawler-mode bone visibility, crawler locomotion and both transformation variants.
+- [ ] Connect crawler-mode bone visibility, crawler locomotion and both transformation variants to synchronized server state.
 - [ ] Port stalking, flanking, ambush and retreat states.
 - [ ] Verify runtime behavior in Starling 0.9.x.
 
