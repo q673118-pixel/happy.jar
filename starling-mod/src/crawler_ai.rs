@@ -10,6 +10,7 @@ use mod_api::{
     GoalRegistrar, Host, GameMode, Holder, LivingRef, Registrar, ServerHost, Tag,
 };
 use std::sync::{OnceLock, RwLock};
+use core::ops::ControlFlow;
 
 #[derive(Clone)]
 pub(crate) struct CrawlerPart {
