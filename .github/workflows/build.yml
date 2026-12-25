@@ -1,8 +1,8 @@
-name: Fabric build
+name: Happy — Fabric build
 
 on:
   push:
-    branches: [main]
+    branches: [main, animation-rework-25]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -30,12 +30,12 @@ jobs:
           gradle-version: "9.9.4"
 
       - name: Build remapped Fabric mod
-        run: gradle --no-daemon build
+        run: gradle --no-daemon -Pmod_version=0.1.${GITHUB_RUN_NUMBER} build
 
       - name: Upload mod JAR
         uses: actions/upload-artifact@v4
         with:
-          name: SteveCrawler-Fabric-1.21.11
-          path: build/libs/*[!sources].jar
+          name: Happy-${{ github.run_number }}
+          path: build/libs/happy_*.jar
           if-no-files-found: error
           retention-days: 14

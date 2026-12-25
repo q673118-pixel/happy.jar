@@ -14,14 +14,13 @@ import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.Goal;
-import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
-import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.ai.goal.RandomStrollGoal;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.util.Mth;
 import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.animatable.manager.AnimatableManager;
@@ -40,8 +39,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
     private static final int TRANSFORMING = 2;
     private static final int CRAWLER = 3;
     private static final double DETECTION_RANGE = 160.0D;
-    private static final double ATTACK_RANGE_SQR = 20.25D; // 4.5 blocks, including point-blank overlap
-    private static final int ATTACK_COOLDOWN_TICKS = 20;
+    private static final int ATTACK_COOLDOWN_TICKS = 10;
 
     private static final EntityDataAccessor<Integer> DATA_MODE =
             SynchedEntityData.defineId(MysticalSteveEntity.class, EntityDataSerializers.INT);
@@ -49,10 +47,17 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
             SynchedEntityData.defineId(MysticalSteveEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Long> DATA_TRANSFORM_START =
             SynchedEntityData.defineId(MysticalSteveEntity.class, EntityDataSerializers.LONG);
+    private static final EntityDataAccessor<Integer> DATA_ANIMATION_STATE =
+            SynchedEntityData.defineId(MysticalSteveEntity.class, EntityDataSerializers.INT);
 
     private final AnimatableInstanceCache geoCache = GeckoLibUtil.createInstanceCache(this);
     private final SteveAnim animationState = new SteveAnim();
-    private SteveAnim.Frame animationFrame = new SteveAnim.Frame("idle_steve", true, 2);
+    private SteveAnim.Frame animationFrame = new SteveAnim.Frame(
+            "idle_steve", true, 0, SteveAnim.State.STEVE_IDLE.ordinal(), false);
+    private boolean wasMovementLocked;
+    private float lastTravelYaw;
+    private boolean hasTravelYaw;
+    private Player activeHuntTarget;
     private int transformationTicks;
     private float lockedYaw;
     private float lockedPitch;
@@ -69,7 +74,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
         return Mob.createMobAttributes()
                 .add(Attributes.MAX_HEALTH, 500.0D)
                 .add(Attributes.MOVEMENT_SPEED, 0.36D)
-                .add(Attributes.ATTACK_DAMAGE, 12.0D)
+                .add(Attributes.ATTACK_DAMAGE, 24.0D)
                 .add(Attributes.FOLLOW_RANGE, DETECTION_RANGE)
                 .add(Attributes.STEP_HEIGHT, 1.0D);
     }
@@ -80,6 +85,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
         builder.define(DATA_MODE, NORMAL);
         builder.define(DATA_VARIANT, 0);
         builder.define(DATA_TRANSFORM_START, -1L);
+        builder.define(DATA_ANIMATION_STATE, SteveAnim.State.STEVE_IDLE.ordinal());
     }
 
     @Override
@@ -98,20 +104,27 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
     @Override
     protected void readAdditionalSaveData(ValueInput input) {
         super.readAdditionalSaveData(input);
-        int mode = input.getInt("SteveCrawlerMode", NORMAL);
+        int mode = input.getIntOr("SteveCrawlerMode", NORMAL);
         if (mode < NORMAL || mode > CRAWLER) mode = NORMAL;
-        int variant = input.getInt("SteveCrawlerVariant", 0) == 1 ? 1 : 0;
+
+        // WATCHING is transient: its PlayerWatchGoal target is not serialized.
+        // Restoring this mode would leave the entity without a target and block
+        // both wandering and watch-goal reacquisition after a world reload.
+        // Return to NORMAL so the AI can select a visible Survival player again.
+        if (mode == WATCHING) mode = NORMAL;
+
+        int variant = input.getIntOr("SteveCrawlerVariant", 0) == 1 ? 1 : 0;
 
         this.entityData.set(DATA_MODE, mode);
         this.entityData.set(DATA_VARIANT, variant);
         this.entityData.set(DATA_TRANSFORM_START,
-                input.getLong("SteveCrawlerTransformStart", -1L));
+                input.getLongOr("SteveCrawlerTransformStart", -1L));
         this.transformationTicks = Math.max(0,
-                input.getInt("SteveCrawlerTransformRemaining", 0));
-        this.lockedYaw = input.getFloat("SteveCrawlerLockedYaw", getYRot());
-        this.lockedPitch = input.getFloat("SteveCrawlerLockedPitch", getXRot());
-        this.lockedHeadYaw = input.getFloat("SteveCrawlerLockedHeadYaw", getYHeadRot());
-        this.lockedBodyYaw = input.getFloat("SteveCrawlerLockedBodyYaw", this.yBodyRot);
+                input.getIntOr("SteveCrawlerTransformRemaining", 0));
+        this.lockedYaw = input.getFloatOr("SteveCrawlerLockedYaw", getYRot());
+        this.lockedPitch = input.getFloatOr("SteveCrawlerLockedPitch", getXRot());
+        this.lockedHeadYaw = input.getFloatOr("SteveCrawlerLockedHeadYaw", getYHeadRot());
+        this.lockedBodyYaw = input.getFloatOr("SteveCrawlerLockedBodyYaw", this.yBodyRot);
 
         // GeckoLib starts a newly loaded controller at the beginning of its clip.
         // Restart an in-progress transform with a matching full server timer so the
@@ -120,7 +133,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
             if (this.transformationTicks <= 0) {
                 this.setMode(CRAWLER);
             } else {
-                this.transformationTicks = variant == 1 ? 236 : 208;
+                this.transformationTicks = variant == 1 ? 216 : 148;
                 this.entityData.set(DATA_TRANSFORM_START, this.level().getGameTime());
             }
         }
@@ -142,39 +155,74 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
                 return getMode() == NORMAL && super.canContinueToUse();
             }
         });
-        this.goalSelector.addGoal(6, new LookAtPlayerGoal(this, Player.class, 8.0F) {
-            @Override
-            public boolean canUse() {
-                return getMode() == NORMAL && super.canUse();
-            }
-        });
-        this.goalSelector.addGoal(7, new RandomLookAroundGoal(this) {
-            @Override
-            public boolean canUse() {
-                return getMode() == NORMAL && super.canUse();
-            }
-        });
     }
 
     @Override
     public void tick() {
         super.tick();
+
+        if (this.isDeadOrDying()) {
+            if (!this.level().isClientSide()
+                    && this.entityData.get(DATA_ANIMATION_STATE) != SteveAnim.State.DEATH.ordinal()) {
+                this.entityData.set(DATA_ANIMATION_STATE, SteveAnim.State.DEATH.ordinal());
+                setNoAi(true);
+                getNavigation().stop();
+                setDeltaMovement(Vec3.ZERO);
+            }
+            this.animationFrame = SteveAnim.frameForState(
+                    SteveAnim.State.DEATH.ordinal(), getVariant() == 1);
+            return;
+        }
+
         if (this.level().isClientSide()) {
-            long startedAt = this.entityData.get(DATA_TRANSFORM_START);
-            long sinceTransform = startedAt < 0L ? -1L
-                    : Math.max(0L, this.level().getGameTime() - startedAt);
-            this.animationFrame = this.animationState.tick(
-                    this.getX() - this.xo,
-                    this.getZ() - this.zo,
-                    sinceTransform,
-                    getVariant() == 1);
-        } else if (getMode() == TRANSFORMING) {
-            // Restore the exact orientation every server tick, after AI/look control updates.
+            // The server owns transition timing; clients only render its synchronized state.
+            this.animationFrame = SteveAnim.frameForState(
+                    this.entityData.get(DATA_ANIMATION_STATE), getVariant() == 1);
+            return;
+        }
+
+        long startedAt = this.entityData.get(DATA_TRANSFORM_START);
+        long sinceTransform = startedAt < 0L ? -1L
+                : Math.max(0L, this.level().getGameTime() - startedAt);
+        double nearestPlayerDistance = this.level().players().stream()
+                .filter(this::isSurvivalPlayer)
+                .mapToDouble(this::distanceTo)
+                .min()
+                .orElse(Double.MAX_VALUE);
+
+        SteveAnim.Frame previousFrame = this.animationFrame;
+        this.animationFrame = this.animationState.tick(
+                this.getX() - this.xo,
+                this.getZ() - this.zo,
+                sinceTransform,
+                getVariant() == 1,
+                nearestPlayerDistance);
+        if (previousFrame.stateId() != this.animationFrame.stateId()) {
+            this.entityData.set(DATA_ANIMATION_STATE, this.animationFrame.stateId());
+        }
+
+        if (this.animationFrame.locksMovement()) {
+            // Cancel the first movement step when a stationary transition begins.
+            if (!wasMovementLocked && getMode() != TRANSFORMING) {
+                setPos(this.xo, getY(), this.zo);
+            }
+            getNavigation().stop();
+            setDeltaMovement(0.0D, getDeltaMovement().y, 0.0D);
+        }
+        wasMovementLocked = this.animationFrame.locksMovement();
+
+        // During a hunt, the victim is the only permitted facing direction.
+        // Never derive yaw from velocity/path nodes: those can oscillate at corners.
+        if (getMode() == CRAWLER && activeHuntTarget != null
+                && activeHuntTarget.isAlive() && isSurvivalPlayer(activeHuntTarget)) {
+            faceTarget(activeHuntTarget);
+        }
+
+        if (getMode() == TRANSFORMING) {
             setYRot(lockedYaw);
             setXRot(lockedPitch);
             setYHeadRot(lockedHeadYaw);
             setYBodyRot(lockedBodyYaw);
-            // Lock interpolation endpoints as well, preventing a one-frame client-side turn.
             yRotO = lockedYaw;
             xRotO = lockedPitch;
             yHeadRotO = lockedHeadYaw;
@@ -184,7 +232,8 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
             if (transformationTicks > 0) transformationTicks--;
             if (transformationTicks <= 0) {
                 setMode(CRAWLER);
-                SteveCrawlerMod.LOGGER.debug("Mystical Steve finished transformation; variant={}", getVariant());
+                SteveCrawlerMod.LOGGER.debug(
+                        "Mystical Steve finished transformation; variant={}", getVariant());
             }
         }
     }
@@ -195,13 +244,38 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
         lockedPitch = getXRot();
         lockedHeadYaw = getYHeadRot();
         lockedBodyYaw = this.yBodyRot;
+        lastTravelYaw = lockedYaw;
+        hasTravelYaw = true;
         int variant = this.random.nextBoolean() ? 1 : 0;
         this.entityData.set(DATA_VARIANT, variant);
         this.entityData.set(DATA_TRANSFORM_START, this.level().getGameTime());
         this.entityData.set(DATA_MODE, TRANSFORMING);
-        this.transformationTicks = variant == 0 ? 208 : 236;
+        this.transformationTicks = variant == 0 ? 148 : 216;
         getNavigation().stop();
         setDeltaMovement(0.0D, 0.0D, 0.0D);
+    }
+
+    private void faceTarget(Player target) {
+        double dx = target.getX() - getX();
+        double dz = target.getZ() - getZ();
+        if (dx * dx + dz * dz < 1.0E-6D) return;
+        float yaw = (float) (Math.atan2(dz, dx) * (180.0D / Math.PI)) - 90.0F;
+        setYRot(yaw);
+        setYBodyRot(yaw);
+        setYHeadRot(yaw);
+        yRotO = yaw;
+        yBodyRotO = yaw;
+        yHeadRotO = yaw;
+        lastTravelYaw = yaw;
+        hasTravelYaw = true;
+    }
+
+    private boolean isInCrawlerAttackRange(Player target) {
+        // The rendered GeckoLib model is substantially larger than the physical
+        // entity box. Expand the attack envelope so visible close contact can hit,
+        // while keeping the check tied to actual target-box intersection.
+        return getBoundingBox().inflate(3.5D, 2.5D, 3.5D)
+                .intersects(target.getBoundingBox());
     }
 
     private int getMode() { return this.entityData.get(DATA_MODE); }
@@ -215,12 +289,19 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
     }
 
     @Override
+    protected void tickDeath() {
+        // Keep the corpse in the world. GeckoLib plays death_crawler / death_crawler_2
+        // and holds its final pose instead of vanilla removing the entity after 20 ticks.
+    }
+
+    @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>("main", 2, this::animationPredicate));
+        controllers.add(new AnimationController<>("main", 0, this::animationPredicate));
     }
 
     private PlayState animationPredicate(AnimationTest<MysticalSteveEntity> state) {
-        SteveAnim.Frame frame = this.animationFrame;
+        SteveAnim.Frame frame = SteveAnim.frameForState(
+                this.entityData.get(DATA_ANIMATION_STATE), getVariant() == 1);
         state.controller().setTransitionTicks(frame.blend());
         RawAnimation animation = RawAnimation.begin();
         return state.setAndContinue(frame.loop()
@@ -274,7 +355,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
             if (hasLineOfSight(target)) {
                 lostSightTicks = 0;
                 getLookControl().setLookAt(target, 30.0F, 30.0F);
-                if (distanceToSqr(target) <= 6.25D) beginTransformation();
+                if (distanceToSqr(target) <= 100.0D) beginTransformation();
             } else {
                 lostSightTicks++;
             }
@@ -289,82 +370,181 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
     }
 
     private final class CrawlerHuntGoal extends Goal {
+        private static final double REPATH_DISTANCE_SQR = 0.5D;
+        private static final int MIN_REPATH_INTERVAL = 5;
+        private static final int STUCK_RECOVERY_INTERVAL = 10;
+
         private Player target;
         private Vec3 lastKnownPosition;
+        private Vec3 lastPathTarget;
         private int lostSightTicks;
-        private int repathDelay;
+        private int repathCooldown;
+        private int stuckRecoveryCooldown;
         private int attackCooldown;
+        private boolean animationPaused;
 
         private CrawlerHuntGoal() {
+            // Hunting exclusively owns both movement and look. No other goal or
+            // look controller may redirect the crawler away from its current victim.
             setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
         }
 
         @Override
         public boolean canUse() {
             if (getMode() != CRAWLER) return false;
-            target = level().getEntitiesOfClass(Player.class, getBoundingBox().inflate(DETECTION_RANGE),
+            target = level().getEntitiesOfClass(Player.class,
+                            getBoundingBox().inflate(DETECTION_RANGE),
                             player -> isSurvivalPlayer(player)
                                     && distanceToSqr(player) <= DETECTION_RANGE * DETECTION_RANGE
                                     && hasLineOfSight(player))
-                    .stream().min(Comparator.comparingDouble(MysticalSteveEntity.this::distanceToSqr))
+                    .stream()
+                    .min(Comparator.comparingDouble(MysticalSteveEntity.this::distanceToSqr))
                     .orElse(null);
             return target != null;
         }
 
         @Override
         public boolean canContinueToUse() {
-            return getMode() == CRAWLER && target != null && isSurvivalPlayer(target)
+            return getMode() == CRAWLER
+                    && target != null
+                    && target.isAlive()
+                    && isSurvivalPlayer(target)
                     && distanceToSqr(target) <= DETECTION_RANGE * DETECTION_RANGE
                     && lostSightTicks <= 100;
         }
 
         @Override
         public void start() {
-            repathDelay = 0;
-            attackCooldown = 10;
             lostSightTicks = 0;
+            repathCooldown = 0;
+            stuckRecoveryCooldown = 0;
+            attackCooldown = 10;
             lastKnownPosition = target.position();
+            lastPathTarget = null;
+            activeHuntTarget = target;
+            updateHuntPath(true);
         }
 
         @Override
         public void tick() {
             if (target == null) return;
+
+            activeHuntTarget = target;
+            // Face the victim every tick, including while moving around obstacles.
+            // This deliberately ignores navigation velocity and intermediate nodes.
+            faceTarget(target);
+            getLookControl().setLookAt(target, 360.0F, 360.0F);
+
             boolean visible = hasLineOfSight(target);
             if (visible) {
                 lostSightTicks = 0;
                 lastKnownPosition = target.position();
-                getLookControl().setLookAt(target, 35.0F, 35.0F);
             } else {
                 lostSightTicks++;
             }
-            // Use bounding-box centers so contact-range attacks still register when the
-            // crawler and player are pressed against each other.
-            double distanceSqr = getBoundingBox().getCenter().distanceToSqr(target.getBoundingBox().getCenter());
 
-            // Keep full chase speed at every distance; briefly search the last visible position.
-            if (repathDelay-- <= 0) {
-                if (visible) {
-                    getNavigation().moveTo(target, 1.45D);
-                } else if (lastKnownPosition != null) {
-                    getNavigation().moveTo(lastKnownPosition.x, lastKnownPosition.y, lastKnownPosition.z, 1.45D);
+            if (repathCooldown > 0) repathCooldown--;
+            if (stuckRecoveryCooldown > 0) stuckRecoveryCooldown--;
+
+            // Start/stop clips marked as stationary own the movement lock.
+            // Conversion clips (walk_to_run/run_to_walk) deliberately do not.
+            if (animationFrame.locksMovement()) {
+                getNavigation().stop();
+                setDeltaMovement(0.0D, getDeltaMovement().y, 0.0D);
+                animationPaused = true;
+                return;
+            }
+            if (animationPaused) {
+                animationPaused = false;
+                lastPathTarget = null;
+                updateHuntPath(true);
+            }
+
+            // Use Minecraft's native melee hitbox test instead of measuring the
+            // distance between entity centers. Center-distance checks can allow
+            // hits through vertical gaps and behave poorly when hitboxes overlap.
+            boolean inAttackRange = visible && isInCrawlerAttackRange(target);
+
+            // At melee distance, stop pathing instead of repeatedly asking the
+            // navigator to reach the target's occupied block. This prevents tiny
+            // corrective paths from making the crawler pivot around the victim.
+            if (inAttackRange) {
+                getNavigation().stop();
+                faceTarget(target);
+            } else {
+                boolean stuck = getNavigation().isStuck();
+                if (stuck) {
+                    // A stuck path is not allowed to persist: discard it and
+                    // calculate a fresh route to the victim/last known position.
+                    if (stuckRecoveryCooldown <= 0) {
+                        getNavigation().stop();
+                        lastPathTarget = null;
+                        updateHuntPath(true);
+                        stuckRecoveryCooldown = STUCK_RECOVERY_INTERVAL;
+                    }
+                } else {
+                    updateHuntPath(false);
                 }
-                repathDelay = 5;
             }
 
             if (attackCooldown > 0) attackCooldown--;
-            if (visible && target.isAlive() && distanceSqr <= ATTACK_RANGE_SQR && attackCooldown <= 0) {
-                // Do not let navigation's zero-distance collision prevent the melee hit.
-                doHurtTarget((ServerLevel) level(), target);
-                attackCooldown = ATTACK_COOLDOWN_TICKS;
+            if (visible && target.isAlive()
+                    && isInCrawlerAttackRange(target)
+                    && attackCooldown <= 0) {
+                if (doHurtTarget((ServerLevel) level(), target)) {
+                    attackCooldown = ATTACK_COOLDOWN_TICKS;
+                } else {
+                    // Retry soon if the target was temporarily invulnerable or the
+                    // vanilla attack was rejected; do not silently consume a full cooldown.
+                    attackCooldown = 5;
+                }
             }
+        }
+
+        private void updateHuntPath(boolean force) {
+            if (target == null) return;
+
+            Vec3 destination = hasLineOfSight(target) ? target.position() : lastKnownPosition;
+            if (destination == null) return;
+
+            boolean destinationMoved = lastPathTarget == null
+                    || lastPathTarget.distanceToSqr(destination) >= REPATH_DISTANCE_SQR;
+            boolean pathFinished = getNavigation().isDone();
+
+            // Once the crawler reaches the last position where it saw the player,
+            // do not keep issuing an identical path every cooldown. Hold that point
+            // while the sight-loss timer runs; a newly visible target will refresh it.
+            boolean reachedLastKnownPosition = !hasLineOfSight(target)
+                    && pathFinished
+                    && lastPathTarget != null
+                    && lastPathTarget.distanceToSqr(destination) < 0.25D;
+            if (!force && reachedLastKnownPosition) return;
+
+            if (!force && repathCooldown > 0) return;
+            if (!force && !pathFinished && !destinationMoved) return;
+
+            if (hasLineOfSight(target)) {
+                getNavigation().moveTo(target, 1.45D);
+                lastPathTarget = target.position();
+            } else if (lastKnownPosition != null && (force || pathFinished || destinationMoved)) {
+                getNavigation().moveTo(lastKnownPosition.x, lastKnownPosition.y,
+                        lastKnownPosition.z, 1.45D);
+                lastPathTarget = lastKnownPosition;
+            }
+            repathCooldown = MIN_REPATH_INTERVAL;
         }
 
         @Override
         public void stop() {
             getNavigation().stop();
             target = null;
+            activeHuntTarget = null;
             lastKnownPosition = null;
+            lastPathTarget = null;
             lostSightTicks = 0;
+            repathCooldown = 0;
+            stuckRecoveryCooldown = 0;
+            animationPaused = false;
         }
     }
 }
