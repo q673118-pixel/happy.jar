@@ -50,7 +50,7 @@ impl Hooks for Happy {
         host: &mut dyn ServerHost,
         event: &mut mod_api::EntityTickPostEvent<'_>,
     ) {
-        if server_state::is_happy_kind(event.kind) {
+        if server_state::is_happy_kind(&event.kind) {
             server_state::tick(host, event.entity);
         }
     }

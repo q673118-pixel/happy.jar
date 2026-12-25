@@ -101,13 +101,12 @@ fn send_to_nearby(
         return;
     };
     let id = PayloadId("happy:visual_state".into());
-    let bytes = encode(entity, state, tick);
     for player in players {
         let Some(position) = host.entity_position(player.entity()) else {
             continue;
         };
         if distance_squared(origin, position) <= TRACKING_RANGE_SQUARED {
-            let _ = player.send_payload(host, &id, bytes.clone());
+            let _ = player.send_payload(host, &id, encode(entity, state, tick));
         }
     }
 }
