@@ -23,6 +23,10 @@ struct EntityAnimationState {
     last_mode: u8,
     active_clip: Option<&'static str>,
     clip_started_at: f32,
+    transform_start_tick: Option<u32>,
+    transform_elapsed_at_sync: u32,
+    transform_sync_age: f32,
+    last_server_tick: u32,
     frame: Option<crate::animation::AnimationFrame>,
     last_seen_frame: u64,
 }
@@ -63,12 +67,33 @@ impl MysticalSteveRenderer {
         let steps = state.last_tick.map_or(1, |last| {
             game_tick.saturating_sub(last).clamp(0, 40)
         });
-        let since_transform = (visual.mode >= 2).then(|| {
-            let from_entity_age = game_tick.saturating_sub(u64::from(visual.start_tick));
-            let from_server_update =
-                u64::from(visual.server_tick.saturating_sub(visual.start_tick));
-            from_entity_age.max(from_server_update)
-        });
+        // Entity age is client-local, while start_tick/server_tick are server
+        // entity ticks. Never subtract one clock from the other directly.
+        // Rebase the transform timer whenever a newer authoritative packet arrives,
+        // then advance it using the client's local entity-age delta between packets.
+        let since_transform = if visual.mode >= 2 {
+            let server_elapsed = visual.server_tick.wrapping_sub(visual.start_tick);
+            let new_transform = state.transform_start_tick != Some(visual.start_tick)
+                || state.last_mode < 2;
+            let newer_server_sync = state.last_server_tick != visual.server_tick;
+            if new_transform || newer_server_sync {
+                state.transform_start_tick = Some(visual.start_tick);
+                state.transform_elapsed_at_sync = server_elapsed;
+                state.transform_sync_age = entity_age;
+            }
+            Some(
+                u64::from(state.transform_elapsed_at_sync)
+                    + entity_age
+                        .saturating_sub(state.transform_sync_age)
+                        .floor() as u64,
+            )
+        } else {
+            state.transform_start_tick = None;
+            state.transform_elapsed_at_sync = 0;
+            state.transform_sync_age = entity_age;
+            None
+        };
+        state.last_server_tick = visual.server_tick;
         let speed = f64::from(living.walk_animation_speed);
         let dx = if visual.mode == 3 { speed * 0.2 } else { speed / 20.0 };
 
@@ -95,7 +120,11 @@ impl MysticalSteveRenderer {
                 entity_age
             };
         }
-        let local_time = ((entity_age - state.clip_started_at).max(0.0)) / 20.0;
+        let local_time = if frame.clip == crate::animation::Clip::Transform {
+            since_transform.unwrap_or(0) as f32 / 20.0
+        } else {
+            ((entity_age - state.clip_started_at).max(0.0)) / 20.0
+        };
         (frame, local_time)
     }
 }
