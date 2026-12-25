@@ -153,11 +153,16 @@ impl Goal for TargetControlGoal {
         }
 
         let current = cx.host().mob_target(cx.mob());
-        if current.is_some_and(|target| {
-            cx.host().living_alive(target) == Some(true)
-                && nearest_player(cx.host(), cx.mob().entity())
-                    .is_some_and(|(distance, _, _)| distance <= 150.0 * 150.0)
-        }) {
+        let current_is_valid = current.is_some_and(|target| {
+            let host = cx.host();
+            let mob_position = host.entity_position(cx.mob().entity());
+            let target_position = host.entity_position(target.entity());
+            host.living_alive(target) == Some(true)
+                && mob_position.zip(target_position).is_some_and(|(mob, target)| {
+                    distance_squared(mob, target) <= 150.0 * 150.0
+                })
+        });
+        if current_is_valid {
             return;
         }
 

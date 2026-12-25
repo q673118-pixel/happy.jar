@@ -64,7 +64,10 @@ impl MysticalSteveRenderer {
             game_tick.saturating_sub(last).clamp(0, 40)
         });
         let since_transform = (visual.mode > 0).then(|| {
-            game_tick.saturating_sub(u64::from(visual.start_tick))
+            let from_entity_age = game_tick.saturating_sub(u64::from(visual.start_tick));
+            let from_server_update =
+                u64::from(visual.server_tick.saturating_sub(visual.start_tick));
+            from_entity_age.max(from_server_update)
         });
         let speed = f64::from(living.walk_animation_speed);
         let dx = if visual.mode == 2 { speed * 0.2 } else { speed / 20.0 };
@@ -86,7 +89,11 @@ impl MysticalSteveRenderer {
         });
         if state.active_clip != Some(frame.name) {
             state.active_clip = Some(frame.name);
-            state.clip_started_at = entity_age;
+            state.clip_started_at = if frame.clip == crate::animation::Clip::Transform {
+                visual.start_tick as f32
+            } else {
+                entity_age
+            };
         }
         let local_time = ((entity_age - state.clip_started_at).max(0.0)) / 20.0;
         (frame, local_time)

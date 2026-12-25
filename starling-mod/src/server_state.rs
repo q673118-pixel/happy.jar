@@ -52,7 +52,7 @@ fn nearest_survival_player_distance(host: &dyn Host, entity: EntityRef) -> Optio
 }
 
 fn encode(entity: EntityRef, state: VisualState, tick: u64) -> PayloadBytes {
-    let mut bytes = Vec::with_capacity(14);
+    let mut bytes = Vec::with_capacity(18);
     bytes.extend_from_slice(b"HPS1");
     bytes.extend_from_slice(&entity.id().to_le_bytes());
     bytes.push(state.mode);
@@ -91,14 +91,15 @@ fn send_to_nearby(
     state: VisualState,
     tick: u64,
 ) {
-    let (Some(level), Some(origin), Some(players)) = (
-        host.entity_level(entity),
-        host.entity_position(entity),
-        host.entity_level(entity).and_then(|level| host.level_online_players(level)),
-    ) else {
+    let Some(level) = host.entity_level(entity) else {
         return;
     };
-    let _ = level;
+    let Some(origin) = host.entity_position(entity) else {
+        return;
+    };
+    let Some(players) = host.level_online_players(level) else {
+        return;
+    };
     let id = PayloadId("happy:visual_state".into());
     let bytes = encode(entity, state, tick);
     for player in players {

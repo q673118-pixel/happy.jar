@@ -44,7 +44,7 @@ pub(crate) fn receive(packet: &ClientPacket) {
         return;
     }
     let data = &payload.data;
-    if data.len() != 14 || &data[0..4] != b"HPS1" {
+    if data.len() != 18 || &data[0..4] != b"HPS1" {
         return;
     }
 
@@ -57,7 +57,7 @@ pub(crate) fn receive(packet: &ClientPacket) {
         mode,
         variant: data[9] != 0,
         start_tick: u32::from_le_bytes([data[10], data[11], data[12], data[13]]),
-        server_tick: 0,
+        server_tick: u32::from_le_bytes([data[14], data[15], data[16], data[17]]),
     };
     let sequence = SEQUENCE.fetch_add(1, Ordering::Relaxed);
     let mut states = states()
