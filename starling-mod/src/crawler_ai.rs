@@ -5,7 +5,7 @@
 //! selector supplies and retains the Survival-player target only in crawler mode.
 
 use mod_api::{
-    self, AttachmentCodec, AttachmentError, AttachmentType, Compound, EntityPart,
+    AttachmentCodec, AttachmentError, AttachmentType, Compound, EntityPart,
     EntityPartState, EntityRef, Goal, GoalContext, GoalFlags, GoalRegistrar, Host,
     LivingRef, Registrar, Tag,
 };
