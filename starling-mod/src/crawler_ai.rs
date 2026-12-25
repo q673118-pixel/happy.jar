@@ -7,7 +7,7 @@
 use mod_api::{
     AttachmentCodec, AttachmentError, AttachmentType, Compound, EntityPart,
     EntityPartState, EntityRef, Goal, GoalContext, GoalFlags, GoalRegistrar, Host,
-    LivingRef, Registrar, Tag,
+    GameMode, LivingRef, Registrar, Tag,
 };
 
 static CRAWLER_STATE: AttachmentType<u64> = AttachmentType {
@@ -63,21 +63,19 @@ fn nearest_visible_player(
 ) -> Option<(f64, LivingRef, [f64; 3])> {
     let level = entity.level(host)?;
     let origin = entity.position(host)?;
-    let mob_living = host.living(entity)?;
+    let eye = entity.eye_position(host)?;
     let players = level.online_players(host)?;
 
     players
         .into_iter()
-        .filter(|player| {
-            player.is_spectator(host) != Some(true)
-                && player.is_creative(host) != Some(true)
-        })
+        .filter(|player| player.game_mode(host) == Some(GameMode::Survival))
         .filter_map(|player| {
             let target_entity = player.entity();
             let position = target_entity.position(host)?;
+            let target_eye = target_entity.eye_position(host)?;
             let living = host.living(target_entity)?;
             if living.alive(host) != Some(true)
-                || mob_living.has_line_of_sight(host, target_entity) != Some(true)
+                || level.line_of_sight(host, eye, target_eye) != Some(true)
             {
                 return None;
             }
@@ -216,14 +214,19 @@ impl Goal for TargetControlGoal {
             let mob_entity = cx.mob().entity();
             let mob_position = mob_entity.position(host);
             let target_position = target.entity().position(host);
-            let mob_living = host.living(mob_entity);
+            let mob_eye = mob_entity.eye_position(host);
+            let target_eye = target.entity().eye_position(host);
+            let mob_level = mob_entity.level(host);
             let valid_distance = mob_position.zip(target_position).is_some_and(|(mob, target)| {
                 distance_squared(mob, target) <= 160.0 * 160.0
             });
             let alive = target.alive(host) == Some(true);
-            let visible = mob_living.is_some_and(|living| {
-                living.has_line_of_sight(host, target.entity()) == Some(true)
-            });
+            let visible = mob_level
+                .zip(mob_eye)
+                .zip(target_eye)
+                .is_some_and(|((level, from), to)| {
+                    level.line_of_sight(host, from, to) == Some(true)
+                });
 
             if alive && valid_distance {
                 if visible {
