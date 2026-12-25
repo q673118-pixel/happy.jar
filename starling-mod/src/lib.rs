@@ -9,6 +9,7 @@ mod renderer;
 mod server_state;
 
 use mod_api::{self, ClientHost, Hooks, PayloadId, Registrar, RegistrationContext, ServerHost};
+use mod_api::prelude::*;
 
 #[derive(Default)]
 struct Happy;
@@ -35,7 +36,8 @@ impl Hooks for Happy {
         event: &mut mod_api::EntitySizeEvent<'_>,
     ) {
         let is_happy = host
-            .entity_kind(event.entity)
+            .entity(event.entity)
+            .and_then(|entity| host.entity_kind(entity))
             .and_then(mod_api::__private::entity_type_key_id)
             .is_some_and(|id| id == "happy:mystical_steve");
         if is_happy {
@@ -51,7 +53,9 @@ impl Hooks for Happy {
         event: &mut mod_api::EntityTickPostEvent<'_>,
     ) {
         if server_state::is_happy_kind(&event.kind) {
-            server_state::tick(host, event.entity);
+            if let Some(entity) = host.entity(event.entity) {
+                server_state::tick(host, entity);
+            }
         }
     }
 
@@ -61,7 +65,11 @@ impl Hooks for Happy {
         event: &mut mod_api::PlayerStartTrackingEvent<'_>,
     ) {
         if server_state::is_happy_kind(event.kind) {
-            server_state::send_to_tracking_player(host, event.entity, event.player);
+            if let (Some(entity), Some(player)) =
+                (host.entity(event.entity), host.player(event.player))
+            {
+                server_state::send_to_tracking_player(host, entity, player);
+            }
         }
     }
 
