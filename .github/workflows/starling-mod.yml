@@ -29,15 +29,12 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Install wasm validation target
-        run: rustup target add wasm32-unknown-unknown
+      - name: Install pinned Sunrise mod tool
+        run: cargo install --locked --git https://github.com/sunrise-org/sunrise --rev ada3964a12395b1e0c7072c469caabe96dab4e95 cargo-sunrise-mod
 
-      - name: Install pinned Horizon mod tool
-        run: cargo install --locked --git https://github.com/horizon-rust/horizon --rev 0a875da91dbb0fdcb7ba8c42c11341aa229af51a cargo-horizon-mod
-
-      - name: Fetch and validate pinned SDK
+      - name: Fetch SDK and check native mod
         working-directory: starling-mod
-        run: cargo horizon-mod check
+        run: cargo sunrise-mod check
 
       - name: Run Rust tests
         working-directory: starling-mod
@@ -47,17 +44,17 @@ jobs:
         working-directory: starling-mod
         run: cargo clippy --all-targets -- -D warnings
 
-      - name: Build native .hmod
+      - name: Build native .smod
         working-directory: starling-mod
-        run: cargo horizon-mod build
+        run: cargo sunrise-mod build
 
-      - name: Validate packaged .hmod
+      - name: Validate packaged .smod
         working-directory: starling-mod
-        run: cargo horizon-mod check target/horizon-mod/happy.hmod
+        run: cargo sunrise-mod check target/sunrise-mod/happy.smod
 
-      - name: Upload .hmod
+      - name: Upload .smod
         uses: actions/upload-artifact@v4
         with:
-          name: happy-starling-hmod
-          path: starling-mod/target/horizon-mod/happy.hmod
+          name: happy-starling-smod
+          path: starling-mod/target/sunrise-mod/happy.smod
           if-no-files-found: error
