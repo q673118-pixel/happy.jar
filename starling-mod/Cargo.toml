@@ -3,7 +3,7 @@ name = "mod-happy"
 version = "0.1.0"
 edition = "2024"
 license = "All-Rights-Reserved"
-description = "Happy: Mystical Steve for Starling/Horizon Minecraft 26.3."
+description = "Happy: Mystical Steve for Starling/Sunrise Minecraft 26.3."
 
 [dependencies]
-horizon-mod-api = { path = ".horizon/sdk/api/crates/horizon-mod-api" }
+sunrise-mod-api = { path = ".sunrise/sdk/api/crates/sunrise-mod-api" }
