@@ -33,8 +33,11 @@ impl EntityPart for CrawlerPart {
         // outside crawler mode and retains a valid victim briefly behind cover.
         goals.add_target_goal(0, TargetControlGoal::default());
         // Watching and transforming own movement/look. In crawler mode the
-        // zombie template's native melee goal owns pursuit and attacks.
+        // zombie template's native melee goal owns navigation and attacks.
         goals.add_goal(1, SteveControlGoal);
+        // This goal deliberately claims no flags: it refreshes facing after
+        // the vanilla melee goal without suppressing its MOVE/LOOK attack loop.
+        goals.add_goal(3, CrawlerFacingGoal);
     }
 }
 
@@ -133,6 +136,41 @@ impl Goal for SteveControlGoal {
 
     fn name(&self) -> &'static str {
         "happy:steve_watch_and_transform_lock"
+    }
+}
+
+struct CrawlerFacingGoal;
+
+impl Goal for CrawlerFacingGoal {
+    fn flags(&self) -> GoalFlags {
+        GoalFlags::NONE
+    }
+
+    fn can_use(&mut self, cx: &mut GoalContext<'_>) -> bool {
+        mode(cx.host(), cx.mob().entity()) == 3
+            && cx.host().mob_target(cx.mob()).is_some()
+    }
+
+    fn can_continue(&mut self, cx: &mut GoalContext<'_>) -> bool {
+        self.can_use(cx)
+    }
+
+    fn tick(&mut self, cx: &mut GoalContext<'_>) {
+        let Some(target) = cx.host().mob_target(cx.mob()) else {
+            return;
+        };
+        let Some(position) = cx.host().entity_position(target.entity()) else {
+            return;
+        };
+        cx.look_at([position[0], position[1] + 1.0, position[2]]);
+    }
+
+    fn requires_update_every_tick(&self) -> bool {
+        true
+    }
+
+    fn name(&self) -> &'static str {
+        "happy:crawler_face_current_target"
     }
 }
 
