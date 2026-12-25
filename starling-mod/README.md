@@ -30,15 +30,16 @@ The tool fetches the exact SDK into `.horizon/sdk/`; that directory is intention
 ## Port status
 
 - [x] Native Rust project scaffold and exact 26.3 SDK pin.
-- [x] Original model, animation JSON and textures copied as source references/assets.
+- [x] Original model and animation JSON retained under `reference/geckolib/`; runtime textures copied into `assets/`.
 - [x] Declare the custom living entity and custom spawn egg.
 - [x] Convert the GeckoLib geometry into Horizon `ModelPart` polygons and register a native renderer.
 - [x] Pack all 25 source clips into a compact runtime animation bank and add linear keyframe interpolation.
 - [x] Drive Steve idle/start/walk/stop clips from Horizon's living render state.
-- [x] Add a 150-block player acquisition goal and target-locked pursuit goal.
+- [x] Add 160-block line-of-sight player detection and the transient watching state.
+- [x] Restore crawler target retention and the zombie template's native melee pursuit.
 - [x] Override the living entity's size to 1.0 × 2.25 blocks and set its eye height.
-- [ ] Connect crawler-mode bone visibility, crawler locomotion and both transformation variants to synchronized server state.
-- [ ] Port stalking, flanking, ambush and retreat states.
-- [ ] Verify runtime behavior in Starling 0.9.x.
+- [x] Connect crawler-mode bone visibility, crawler locomotion and both transformation variants to synchronized server state.
+- [ ] Port stalking, flanking, ambush and retreat states (not present in the Java source branch; requires separate AI design).
+- [ ] Verify runtime behavior in Starling 0.9.x; a successful CI package build does not replace in-game testing.
 
 See [PORTING.md](PORTING.md) for the implementation constraints and source behavior map.
