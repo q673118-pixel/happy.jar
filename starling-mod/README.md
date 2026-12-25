@@ -31,10 +31,12 @@ The tool fetches the exact SDK into `.horizon/sdk/`; that directory is intention
 
 - [x] Native Rust project scaffold and exact 26.3 SDK pin.
 - [x] Original model, animation JSON and textures copied as source references/assets.
-- [ ] Declare the custom living entity and spawn item.
-- [ ] Rebuild the model for Horizon's renderer (GeckoLib JSON is not a native Horizon model).
-- [ ] Port animation state machine and both transformation variants.
-- [ ] Port AI, targeting, pursuit and attack behavior.
+- [x] Declare the custom living entity and custom spawn egg.
+- [x] Convert the GeckoLib geometry into Horizon `ModelPart` polygons and register a native renderer.
+- [x] Port a first Steve walk-cycle pose using Horizon's living render state.
+- [x] Add a 150-block player acquisition goal and target-locked pursuit goal.
+- [ ] Port crawler-mode bone visibility, crawler locomotion and both transformation variants.
+- [ ] Port stalking, flanking, ambush and retreat states.
 - [ ] Verify runtime behavior in Starling 0.9.x.
 
 See [PORTING.md](PORTING.md) for the implementation constraints and source behavior map.
