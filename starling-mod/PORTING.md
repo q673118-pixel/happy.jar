@@ -15,7 +15,7 @@ latest working implementation from branch `animation-rework-25`.
 - Crawler clips include idle, walk/run start/stop, walk/run cycles and walk↔run transitions.
 - Variant-specific crawler clips use the `_2` suffix.
 - During a hunt, movement and facing must remain controlled by the target logic; no free-running look controller may rotate the entity away from its victim.
-- The Java source's old numerical combat values are reference values only and must be checked against the Starling implementation and play-tested.
+- The Java source's numerical combat values are retained as the first port values; movement, attack and hitbox values still require in-game balance checks.
 
 ## Model and animation conversion
 
@@ -38,7 +38,7 @@ non-spectator online player within 150 blocks, plus a MOVE+LOOK pursuit goal tha
 and navigation while the target is farther than melee range. This is a first targeting pass;
 line-of-sight policy, stalk/flank/ambush/retreat states and actual Starling play-testing remain.
 
-The intended entity id is `happy:mystical_steve`. Horizon content entity types are
+The intended entity id is `happy:mystical_steve`. The content entity type schema does not expose dimensions, so the native `entity_size` hook filters by the resolved entity type and sets width 1.0, height 2.25 and eye height 2.0. Horizon content entity types are
 declared in `data/happy/horizon/entity_type/`; a living type copies a supported vanilla
 mob template. A native `EntityPart` can attach custom goals to that entity type.
 
