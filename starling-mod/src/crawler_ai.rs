@@ -115,12 +115,11 @@ impl Goal for SteveControlGoal {
         cx.stop_navigation();
         // Once transformation starts, preserve the facing direction chosen
         // immediately before it; do not keep tracking a moving player.
-        if mode(cx.host(), cx.mob().entity()) != 2 {
-            if let Some((_, _, position)) =
+        if mode(cx.host(), cx.mob().entity()) != 2
+            && let Some((_, _, position)) =
                 nearest_visible_player(cx.host(), cx.mob().entity())
-            {
-                cx.look_at([position[0], position[1] + 1.35, position[2]]);
-            }
+        {
+            cx.look_at([position[0], position[1] + 1.35, position[2]]);
         }
     }
 

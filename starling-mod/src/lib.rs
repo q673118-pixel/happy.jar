@@ -56,10 +56,10 @@ impl Hooks for Happy {
     ) {
         #[cfg(not(target_arch = "wasm32"))]
         {
-            if server_state::is_happy_kind(&event.kind) {
-                if let Some(entity) = host.entity(event.entity) {
-                    server_state::tick(host, entity);
-                }
+            if server_state::is_happy_kind(event.kind)
+                && let Some(entity) = host.entity(event.entity)
+            {
+                server_state::tick(host, entity);
             }
         }
     }
@@ -71,12 +71,11 @@ impl Hooks for Happy {
     ) {
         #[cfg(not(target_arch = "wasm32"))]
         {
-            if server_state::is_happy_kind(event.kind) {
-                if let (Some(entity), Some(player)) =
+            if server_state::is_happy_kind(event.kind)
+                && let (Some(entity), Some(player)) =
                     (host.entity(event.entity), host.player(event.player))
-                {
-                    server_state::send_to_tracking_player(host, entity, player);
-                }
+            {
+                server_state::send_to_tracking_player(host, entity, player);
             }
         }
     }
@@ -86,6 +85,6 @@ impl Hooks for Happy {
         _host: &mut dyn ClientHost,
         event: &mut mod_api::ClientPacketEvent<'_>,
     ) {
-        client_state::receive(&event.packet);
+        client_state::receive(event.packet);
     }
 }
