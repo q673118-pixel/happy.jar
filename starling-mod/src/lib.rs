@@ -5,6 +5,7 @@
 
 pub mod animation;
 mod crawler_ai;
+mod model;
 mod renderer;
 
 use mod_api::{self, Hooks, Registrar, RegistrationContext};
