@@ -4,7 +4,6 @@ use crate::{client_state::VisualState, crawler_ai::CrawlerPart};
 use mod_api::{
     EntityPartState, EntityRef, Host, PayloadBytes, PayloadId, PlayerRef, ServerHost,
 };
-use mod_api::prelude::*;
 
 const WATCH_RANGE_SQUARED: f64 = 160.0 * 160.0;
 const TRANSFORM_RANGE_SQUARED: f64 = 10.0 * 10.0;

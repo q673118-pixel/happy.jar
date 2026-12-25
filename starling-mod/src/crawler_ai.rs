@@ -9,7 +9,6 @@ use mod_api::{
     EntityPartState, EntityRef, Goal, GoalContext, GoalFlags, GoalRegistrar, Host,
     LivingRef, Registrar, Tag,
 };
-use mod_api::prelude::*;
 
 static CRAWLER_STATE: AttachmentType<u64> = AttachmentType {
     namespace: "happy",

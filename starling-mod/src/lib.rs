@@ -9,7 +9,6 @@ mod renderer;
 mod server_state;
 
 use mod_api::{self, ClientHost, Hooks, PayloadId, Registrar, RegistrationContext, ServerHost};
-use mod_api::prelude::*;
 
 #[derive(Default)]
 struct Happy;
@@ -36,9 +35,8 @@ impl Hooks for Happy {
         host: &dyn mod_api::Host,
         event: &mut mod_api::EntitySizeEvent<'_>,
     ) {
-        let is_happy = host
-            .entity(event.entity)
-            .and_then(|entity| entity.kind(host))
+        let is_happy = event.entity
+            .kind(host)
             .and_then(mod_api::__private::entity_type_key_id)
             .is_some_and(|id| id == "happy:mystical_steve");
         if is_happy {
