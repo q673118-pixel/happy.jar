@@ -1,15 +1,14 @@
 //! Happy — native Starling/Horizon port of the Mystical Steve entity.
-//!
-//! The Java/Fabric implementation remains in the repository as the behavior reference.
-//! Port code is added only against the pinned Horizon 26.3 SDK.
 
-pub mod animation;
+mod animation;
+mod animation_data;
+mod client_state;
 mod crawler_ai;
 mod model;
-mod animation_data;
 mod renderer;
+mod server_state;
 
-use mod_api::{self, Hooks, Registrar, RegistrationContext};
+use mod_api::{self, ClientHost, Hooks, PayloadId, Registrar, RegistrationContext, ServerHost};
 
 #[derive(Default)]
 struct Happy;
@@ -18,6 +17,8 @@ struct Happy;
 impl Hooks for Happy {
     fn register(&self, r: &mut dyn Registrar, _context: &RegistrationContext) {
         crawler_ai::register(r);
+        let mut payloads = r.payload_handlers().registrar("1");
+        payloads.play_raw(PayloadId("happy:visual_state".into()), None);
     }
 
     fn register_entity_renderers(
@@ -42,5 +43,33 @@ impl Hooks for Happy {
             event.size[1] = 2.25;
             event.size[2] = 2.0;
         }
+    }
+
+    fn entity_tick_post(
+        &self,
+        host: &mut dyn ServerHost,
+        event: &mut mod_api::EntityTickPostEvent<'_>,
+    ) {
+        if server_state::is_happy_kind(event.kind) {
+            server_state::tick(host, event.entity);
+        }
+    }
+
+    fn player_start_tracking(
+        &self,
+        host: &mut dyn ServerHost,
+        event: &mut mod_api::PlayerStartTrackingEvent<'_>,
+    ) {
+        if server_state::is_happy_kind(event.kind) {
+            server_state::send_to_tracking_player(host, event.entity, event.player);
+        }
+    }
+
+    fn client_packet(
+        &self,
+        _host: &mut dyn ClientHost,
+        event: &mut mod_api::ClientPacketEvent<'_>,
+    ) {
+        client_state::receive(&event.packet);
     }
 }

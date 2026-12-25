@@ -1,10 +1,17 @@
 //! Native Horizon renderer backed by the converted GeckoLib geometry.
 
-use crate::{animation::AnimationMachine, animation_data};
+use crate::{
+    animation::AnimationMachine,
+    animation_data,
+    client_state::{self, VisualState},
+};
 use mod_api::{BlockEntityDrawContext, EntityRenderState, EntityRenderer, LivingRenderState, ModelPart};
 use std::{
     collections::HashMap,
-    sync::{Arc, Mutex, OnceLock},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc, Mutex, OnceLock,
+    },
 };
 
 static BASE_MODEL: OnceLock<ModelPart> = OnceLock::new();
@@ -13,6 +20,7 @@ static BASE_MODEL: OnceLock<ModelPart> = OnceLock::new();
 struct EntityAnimationState {
     machine: AnimationMachine,
     last_tick: Option<u64>,
+    last_mode: u8,
     active_clip: Option<&'static str>,
     clip_started_at: f32,
     frame: Option<crate::animation::AnimationFrame>,
@@ -22,7 +30,7 @@ struct EntityAnimationState {
 #[derive(Default)]
 struct MysticalSteveRenderer {
     states: Mutex<HashMap<u32, EntityAnimationState>>,
-    frame_counter: std::sync::atomic::AtomicU64,
+    frame_counter: AtomicU64,
 }
 
 impl MysticalSteveRenderer {
@@ -31,8 +39,9 @@ impl MysticalSteveRenderer {
         entity_id: u32,
         entity_age: f32,
         living: LivingRenderState,
+        visual: VisualState,
     ) -> (crate::animation::AnimationFrame, f32) {
-        let frame_id = self.frame_counter.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let frame_id = self.frame_counter.fetch_add(1, Ordering::Relaxed);
         let game_tick = entity_age.max(0.0).floor() as u64;
         let mut states = self.states.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
 
@@ -44,32 +53,36 @@ impl MysticalSteveRenderer {
         state.last_seen_frame = frame_id;
 
         let delta = state.last_tick.map_or(1, |last| game_tick.saturating_sub(last));
-        if state.last_tick.is_some_and(|last| game_tick < last) || delta > 40 {
+        if state.last_tick.is_some_and(|last| game_tick < last)
+            || delta > 40
+            || (visual.mode == 0 && state.last_mode != 0)
+        {
             *state = EntityAnimationState::default();
         }
 
-        let steps = state.last_tick.map_or(1, |_| {
-            game_tick.saturating_sub(state.last_tick.unwrap_or(game_tick)).clamp(0, 40)
+        let steps = state.last_tick.map_or(1, |last| {
+            game_tick.saturating_sub(last).clamp(0, 40)
         });
+        let since_transform = (visual.mode > 0).then(|| {
+            game_tick.saturating_sub(u64::from(visual.start_tick))
+        });
+        let speed = f64::from(living.walk_animation_speed);
+        let dx = if visual.mode == 2 { speed * 0.2 } else { speed / 20.0 };
+
         for _ in 0..steps {
             state.frame = Some(state.machine.tick(
-                f64::from(living.walk_animation_speed) / 20.0,
+                dx,
                 0.0,
-                None,
-                false,
+                since_transform,
+                visual.variant,
                 f64::MAX,
             ));
         }
         state.last_tick = Some(game_tick);
+        state.last_mode = visual.mode;
 
         let frame = state.frame.unwrap_or_else(|| {
-            state.machine.tick(
-                f64::from(living.walk_animation_speed) / 20.0,
-                0.0,
-                None,
-                false,
-                f64::MAX,
-            )
+            state.machine.tick(dx, 0.0, since_transform, visual.variant, f64::MAX)
         });
         if state.active_clip != Some(frame.name) {
             state.active_clip = Some(frame.name);
@@ -88,6 +101,15 @@ fn set_visible(root: &mut ModelPart, names: &[&str], visible: bool) {
     }
 }
 
+const CRAWLER_BONES: &[&str] = &[
+    "neck_core",
+    "front_left_seg1", "front_left_seg2", "front_left_seg3", "front_left_tip",
+    "front_right_seg1", "front_right_seg2", "front_right_seg3", "front_right_tip",
+    "back_left_seg1", "back_left_seg2", "back_left_seg3", "back_left_tip",
+    "back_right_seg1", "back_right_seg2", "back_right_seg3", "back_right_tip",
+    "spine_1", "spine_2", "spine_3", "spine_4", "spine_5", "spine_6", "spine_7",
+];
+
 impl EntityRenderer for MysticalSteveRenderer {
     fn submit(
         &self,
@@ -95,25 +117,31 @@ impl EntityRenderer for MysticalSteveRenderer {
         draw: &mut dyn BlockEntityDrawContext,
     ) -> Result<(), String> {
         let mut model = BASE_MODEL.get_or_init(crate::model::create_model).clone();
+        let visual = client_state::get(entity.id);
 
-        // The first visual state is the original Steve form. The server/client
-        // transformation state bridge will select crawler clips in the next pass.
-        set_visible(
-            &mut model,
-            &[
-                "neck_core",
-                "front_left_seg1", "front_left_seg2", "front_left_seg3", "front_left_tip",
-                "front_right_seg1", "front_right_seg2", "front_right_seg3", "front_right_tip",
-                "back_left_seg1", "back_left_seg2", "back_left_seg3", "back_left_tip",
-                "back_right_seg1", "back_right_seg2", "back_right_seg3", "back_right_tip",
-                "spine_1", "spine_2", "spine_3", "spine_4", "spine_5", "spine_6", "spine_7",
-                "eyes_rolled", "eyes_dead",
-            ],
-            false,
-        );
+        match visual.mode {
+            0 => {
+                set_visible(&mut model, CRAWLER_BONES, false);
+                set_visible(&mut model, &["eyes_rolled", "eyes_dead"], false);
+            }
+            1 => {
+                set_visible(&mut model, CRAWLER_BONES, true);
+                set_visible(&mut model, &["eyes_rolled", "eyes_dead"], true);
+            }
+            _ => {
+                set_visible(
+                    &mut model,
+                    &["body", "left_arm", "right_arm", "left_leg", "right_leg"],
+                    false,
+                );
+                set_visible(&mut model, CRAWLER_BONES, true);
+                set_visible(&mut model, &["eyes_rolled", "eyes_dead"], true);
+            }
+        }
 
         if let Some(living) = entity.living {
-            let (frame, local_time) = self.animation_for(entity.id, entity.age, living);
+            let (frame, local_time) =
+                self.animation_for(entity.id, entity.age, living, visual);
             if !animation_data::apply(&mut model, frame.name, local_time) {
                 return Err(format!("missing Happy animation clip: {}", frame.name));
             }

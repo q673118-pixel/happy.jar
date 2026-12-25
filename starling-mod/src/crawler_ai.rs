@@ -1,99 +1,111 @@
-//! Native entity part and chase goal for the custom Mystical Steve mob.
+//! Entity-part state, player watching, target control and crawler pursuit.
 
 use mod_api::{
-    self, EntityPart, Goal, GoalContext, GoalFlags, GoalRegistrar, Registrar,
+    self, AttachmentCodec, AttachmentError, AttachmentType, Compound, EntityPart,
+    EntityPartState, EntityRef, Goal, GoalContext, GoalFlags, GoalRegistrar, Host,
+    LivingRef, Registrar, Tag,
 };
 
-struct CrawlerPart;
-#[derive(Default)]
-struct AcquirePlayerGoal {
-    selected: Option<mod_api::LivingRef>,
+static CRAWLER_STATE: AttachmentType<u64> = AttachmentType {
+    namespace: "happy",
+    name: "crawler_state",
+    default: || 0,
+    codec: Some(AttachmentCodec {
+        encode: |value| Ok([("packed".into(), Tag::Long(*value as i64))].into()),
+        decode: |data: &Compound| match data.get(&"packed".into()) {
+            Some(Tag::Long(value)) => Ok(*value as u64),
+            _ => Err(AttachmentError::Decode),
+        },
+    }),
+    copy_on_death: false,
+    sync: false,
+};
+
+pub(crate) struct CrawlerPart;
+
+impl EntityPart for CrawlerPart {
+    fn register_goals(&self, goals: &mut GoalRegistrar<'_>) {
+        // Keep vanilla target goals from acquiring players before the transformation.
+        goals.add_target_goal(0, TargetControlGoal);
+        // Steve watches nearby survival players without walking; during transformation
+        // the same goal keeps the entity stationary even if the player moves away.
+        goals.add_goal(0, SteveControlGoal);
+        goals.add_goal(0, CrawlerHuntGoal::default());
+    }
 }
 
-impl AcquirePlayerGoal {
-    const RANGE_SQUARED: f64 = 150.0 * 150.0;
-
-    fn distance_squared(a: [f64; 3], b: [f64; 3]) -> f64 {
-        let dx = a[0] - b[0];
-        let dy = a[1] - b[1];
-        let dz = a[2] - b[2];
-        dx * dx + dy * dy + dz * dz
-    }
-
-    fn target_in_range(cx: &GoalContext<'_>, target: mod_api::LivingRef) -> bool {
-        let host = cx.host();
-        let Some(mob_pos) = host.entity_position(cx.mob().entity()) else {
-            return false;
-        };
-        let Some(target_pos) = host.entity_position(target.entity()) else {
-            return false;
-        };
-        host.living_alive(target) == Some(true)
-            && Self::distance_squared(mob_pos, target_pos) <= Self::RANGE_SQUARED
-    }
+impl EntityPartState for CrawlerPart {
+    type Data = u64;
+    const DATA: &'static AttachmentType<u64> = &CRAWLER_STATE;
 }
 
-impl Goal for AcquirePlayerGoal {
+pub(crate) fn mode(host: &dyn Host, entity: EntityRef) -> u8 {
+    CrawlerPart::state(host, entity).unwrap_or(0) as u8 & 0b11
+}
+
+fn distance_squared(a: [f64; 3], b: [f64; 3]) -> f64 {
+    let dx = a[0] - b[0];
+    let dy = a[1] - b[1];
+    let dz = a[2] - b[2];
+    dx * dx + dy * dy + dz * dz
+}
+
+fn nearest_player(
+    host: &dyn Host,
+    entity: EntityRef,
+) -> Option<(f64, LivingRef, [f64; 3])> {
+    let level = host.entity_level(entity)?;
+    let origin = host.entity_position(entity)?;
+    let players = host.level_online_players(level)?;
+
+    players
+        .into_iter()
+        .filter(|player| {
+            host.player_is_spectator(*player) != Some(true)
+                && host.player_is_creative(*player) != Some(true)
+        })
+        .filter_map(|player| {
+            let target_entity = player.entity();
+            let position = host.entity_position(target_entity)?;
+            let living = host.living(target_entity)?;
+            if host.living_alive(living) != Some(true) {
+                return None;
+            }
+            Some((distance_squared(origin, position), living, position))
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+}
+
+struct SteveControlGoal;
+
+impl Goal for SteveControlGoal {
     fn flags(&self) -> GoalFlags {
-        GoalFlags::TARGET
+        GoalFlags::MOVE.union(GoalFlags::LOOK)
     }
 
     fn can_use(&mut self, cx: &mut GoalContext<'_>) -> bool {
-        let host = cx.host();
-        if host.mob_target(cx.mob()).is_some() {
-            self.selected = None;
-            return false;
-        }
-
-        let Some(level) = host.entity_level(cx.mob().entity()) else {
-            return false;
-        };
-        let Some(origin) = host.entity_position(cx.mob().entity()) else {
-            return false;
-        };
-        let Some(players) = host.level_online_players(level) else {
-            return false;
-        };
-
-        self.selected = players
-            .into_iter()
-            .filter(|player| {
-                host.player_is_spectator(*player) != Some(true)
-                    && host.player_is_creative(*player) != Some(true)
-            })
-            .filter_map(|player| {
-                let entity = player.entity();
-                let position = host.entity_position(entity)?;
-                let living = host.living(entity)?;
-                let distance = Self::distance_squared(origin, position);
-                (distance <= Self::RANGE_SQUARED
-                    && host.living_alive(living) == Some(true))
-                    .then_some((distance, living))
-            })
-            .min_by(|a, b| a.0.total_cmp(&b.0))
-            .map(|(_, living)| living);
-
-        self.selected.is_some()
+        let current_mode = mode(cx.host(), cx.mob().entity());
+        current_mode == 1
+            || (current_mode == 0 && nearest_player(cx.host(), cx.mob().entity()).is_some())
     }
 
     fn can_continue(&mut self, cx: &mut GoalContext<'_>) -> bool {
-        cx.host()
-            .mob_target(cx.mob())
-            .is_some_and(|target| Self::target_in_range(cx, target))
+        self.can_use(cx)
     }
 
     fn start(&mut self, cx: &mut GoalContext<'_>) {
-        if let Some(target) = self.selected.take() {
-            let _ = cx.set_target(Some(target));
-        }
+        cx.stop_navigation();
     }
 
     fn stop(&mut self, cx: &mut GoalContext<'_>) {
-        let current = cx.host().mob_target(cx.mob());
-        if current.is_some_and(|target| !Self::target_in_range(cx, target)) {
-            let _ = cx.set_target(None);
+        cx.stop_navigation();
+    }
+
+    fn tick(&mut self, cx: &mut GoalContext<'_>) {
+        cx.stop_navigation();
+        if let Some((_, _, position)) = nearest_player(cx.host(), cx.mob().entity()) {
+            cx.look_at([position[0], position[1] + 1.35, position[2]]);
         }
-        self.selected = None;
     }
 
     fn requires_update_every_tick(&self) -> bool {
@@ -105,18 +117,64 @@ impl Goal for AcquirePlayerGoal {
     }
 
     fn name(&self) -> &'static str {
-        "happy:acquire_player_150"
+        "happy:steve_watch_and_transform_lock"
     }
 }
 
+struct TargetControlGoal;
 
-#[mod_api::horizon_part]
-impl EntityPart for CrawlerPart {
-    fn register_goals(&self, goals: &mut GoalRegistrar<'_>) {
-        // Highest movement/look priority: while a target exists, vanilla wander/look
-        // goals cannot redirect the crawler away from its current target.
-        goals.add_target_goal(0, AcquirePlayerGoal::default());
-        goals.add_goal(0, CrawlerHuntGoal::default());
+impl Goal for TargetControlGoal {
+    fn flags(&self) -> GoalFlags {
+        GoalFlags::TARGET
+    }
+
+    fn can_use(&mut self, _cx: &mut GoalContext<'_>) -> bool {
+        true
+    }
+
+    fn can_continue(&mut self, _cx: &mut GoalContext<'_>) -> bool {
+        true
+    }
+
+    fn start(&mut self, cx: &mut GoalContext<'_>) {
+        self.tick(cx);
+    }
+
+    fn stop(&mut self, cx: &mut GoalContext<'_>) {
+        let _ = cx.set_target(None);
+    }
+
+    fn tick(&mut self, cx: &mut GoalContext<'_>) {
+        if mode(cx.host(), cx.mob().entity()) != 2 {
+            if cx.host().mob_target(cx.mob()).is_some() {
+                let _ = cx.set_target(None);
+            }
+            return;
+        }
+
+        let current = cx.host().mob_target(cx.mob());
+        if current.is_some_and(|target| {
+            cx.host().living_alive(target) == Some(true)
+                && nearest_player(cx.host(), cx.mob().entity())
+                    .is_some_and(|(distance, _, _)| distance <= 150.0 * 150.0)
+        }) {
+            return;
+        }
+
+        let target = nearest_player(cx.host(), cx.mob().entity()).map(|(_, living, _)| living);
+        let _ = cx.set_target(target);
+    }
+
+    fn requires_update_every_tick(&self) -> bool {
+        true
+    }
+
+    fn is_interruptable(&self) -> bool {
+        false
+    }
+
+    fn name(&self) -> &'static str {
+        "happy:crawler_target_control"
     }
 }
 
@@ -134,21 +192,12 @@ impl CrawlerHuntGoal {
     }
 
     fn mob_position(cx: &GoalContext<'_>) -> Option<[f64; 3]> {
-        let host = cx.host();
-        host.entity_position(cx.mob().entity())
-    }
-
-    fn distance_squared(a: [f64; 3], b: [f64; 3]) -> f64 {
-        let dx = a[0] - b[0];
-        let dy = a[1] - b[1];
-        let dz = a[2] - b[2];
-        dx * dx + dy * dy + dz * dz
+        cx.host().entity_position(cx.mob().entity())
     }
 
     fn should_repath(&self, target: [f64; 3]) -> bool {
-        self.last_target_position.is_none_or(|last| {
-            Self::distance_squared(last, target) >= 1.0
-        })
+        self.last_target_position
+            .is_none_or(|last| distance_squared(last, target) >= 1.0)
     }
 }
 
@@ -163,7 +212,7 @@ impl Goal for CrawlerHuntGoal {
         else {
             return false;
         };
-        Self::distance_squared(target, mob) > 12.25
+        distance_squared(target, mob) > 12.25
     }
 
     fn can_continue(&mut self, cx: &mut GoalContext<'_>) -> bool {
@@ -172,7 +221,7 @@ impl Goal for CrawlerHuntGoal {
         else {
             return false;
         };
-        Self::distance_squared(target, mob) > 12.25
+        distance_squared(target, mob) > 12.25
     }
 
     fn start(&mut self, cx: &mut GoalContext<'_>) {
@@ -196,17 +245,12 @@ impl Goal for CrawlerHuntGoal {
             cx.stop_navigation();
             return;
         };
-
-        // Aim at the target's upper body, not the path node.
         cx.look_at([target[0], target[1] + 1.25, target[2]]);
 
         if self.repath_cooldown > 0 {
             self.repath_cooldown -= 1;
         }
-
         if self.repath_cooldown == 0 || self.should_repath(target) {
-            // Let Horizon's native navigator route around terrain. Replanning is
-            // throttled to avoid the corner-pivoting loop seen in the Java version.
             let _ = cx.move_to(target, 1.25);
             self.last_target_position = Some(target);
             self.repath_cooldown = 5;
@@ -227,5 +271,5 @@ impl Goal for CrawlerHuntGoal {
 }
 
 pub(crate) fn register(r: &mut dyn Registrar) {
-    r.entity_part("happy:mystical_steve", CrawlerPart);
+    let _ = r.entity_part_with_state("happy:mystical_steve", CrawlerPart);
 }
