@@ -6,13 +6,13 @@ and is not modified by this port.
 
 ## Pinned toolchain
 
-The project is pinned to Horizon build `c666da0ce8ba97d5542e9d321d40f9df10455e29`
+The project is pinned to Horizon build `0a875da91dbb0fdcb7ba8c42c11341aa229af51a`
 (Minecraft 26.3) and the matching native mod API.
 
 Install the matching mod tool:
 
 ```sh
-cargo install --locked --git https://github.com/horizon-rust/horizon --rev c666da0ce8ba97d5542e9d321d40f9df10455e29 cargo-horizon-mod
+cargo install --locked --git https://github.com/horizon-rust/horizon --rev 0a875da91dbb0fdcb7ba8c42c11341aa229af51a cargo-horizon-mod
 ```
 
 Then, from this directory:
@@ -35,6 +35,7 @@ The tool fetches the exact SDK into `.horizon/sdk/`; that directory is intention
 - [x] Convert the GeckoLib geometry into Horizon `ModelPart` polygons and register a native renderer.
 - [x] Port a first Steve walk-cycle pose using Horizon's living render state.
 - [x] Add a 150-block player acquisition goal and target-locked pursuit goal.
+- [x] Override the living entity's size to 1.0 × 2.25 blocks and set its eye height.
 - [ ] Port crawler-mode bone visibility, crawler locomotion and both transformation variants.
 - [ ] Port stalking, flanking, ambush and retreat states.
 - [ ] Verify runtime behavior in Starling 0.9.x.
