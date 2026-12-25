@@ -30,7 +30,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Install pinned Sunrise mod tool
-        run: cargo install --locked --git https://github.com/sunrise-org/sunrise --rev ada3964a12395b1e0c7072c469caabe96dab4e95 cargo-sunrise-mod
+        run: cargo install --locked --git https://github.com/sunrise-org/sunrise --rev 814d486a73389a36d02a4e5b1e04e43edd13a439 cargo-sunrise-mod
 
       - name: Fetch SDK and check native mod
         working-directory: starling-mod
