@@ -56,23 +56,23 @@ fn distance_squared(a: [f64; 3], b: [f64; 3]) -> f64 {
 }
 
 fn nearest_visible_player_distance(host: &dyn Host, entity: EntityRef) -> Option<f64> {
-    let level = host.entity_level(entity)?;
-    let origin = host.entity_position(entity)?;
+    let level = entity.level(host)?;
+    let origin = entity.position(host)?;
     let mob_living = host.living(entity)?;
-    let players = host.level_online_players(level)?;
+    let players = level.online_players(host)?;
 
     players
         .into_iter()
         .filter(|player| {
-            host.player_is_spectator(*player) != Some(true)
-                && host.player_is_creative(*player) != Some(true)
+            player.is_spectator(host) != Some(true)
+                && player.is_creative(host) != Some(true)
         })
         .filter_map(|player| {
             let target = player.entity();
-            let position = host.entity_position(target)?;
+            let position = target.position(host)?;
             let living = host.living(target)?;
-            if host.living_alive(living) != Some(true)
-                || host.living_has_line_of_sight(mob_living, target) != Some(true)
+            if living.alive(host) != Some(true)
+                || mob_living.has_line_of_sight(host, target) != Some(true)
             {
                 return None;
             }
@@ -112,7 +112,7 @@ pub(crate) fn send_to_tracking_player(
     let Ok(raw) = CrawlerPart::state(host, entity) else {
         return;
     };
-    let tick = host.entity_tick_count(entity).unwrap_or(0).max(0) as u64;
+    let tick = entity.tick_count(host).unwrap_or(0).max(0) as u64;
     send_to_player(host, entity, player, visual(unpack(raw), tick), tick);
 }
 
@@ -122,18 +122,18 @@ fn send_to_nearby(
     state: VisualState,
     tick: u64,
 ) {
-    let Some(level) = host.entity_level(entity) else {
+    let Some(level) = entity.level(host) else {
         return;
     };
-    let Some(origin) = host.entity_position(entity) else {
+    let Some(origin) = entity.position(host) else {
         return;
     };
-    let Some(players) = host.level_online_players(level) else {
+    let Some(players) = level.online_players(host) else {
         return;
     };
     let id = PayloadId("happy:visual_state".into());
     for player in players {
-        let Some(position) = host.entity_position(player.entity()) else {
+        let Some(position) = player.entity().position(host) else {
             continue;
         };
         if distance_squared(origin, position) <= TRACKING_RANGE_SQUARED {
@@ -143,7 +143,7 @@ fn send_to_nearby(
 }
 
 pub(crate) fn tick(host: &mut dyn ServerHost, entity: EntityRef) {
-    let tick = host.entity_tick_count(entity).unwrap_or(0).max(0) as u64;
+    let tick = entity.tick_count(host).unwrap_or(0).max(0) as u64;
     let outcome = CrawlerPart::edit_state(host, entity, |host, raw| {
         let previous = unpack(*raw);
         let mut next = previous;
@@ -165,12 +165,7 @@ pub(crate) fn tick(host: &mut dyn ServerHost, entity: EntityRef) {
                     next.lost_sight_ticks = 0;
                     if distance <= TRANSFORM_RANGE_SQUARED {
                         next.mode = 2;
-                        next.variant = host
-                            .entity_uuid(entity)
-                            .unwrap_or(entity.id() as u128)
-                            .wrapping_add(tick as u128)
-                            & 1
-                            != 0;
+                        next.variant = (u128::from(entity.id()) + u128::from(tick)) & 1 != 0;
                         next.start_tick = tick as u32;
                     }
                 } else {

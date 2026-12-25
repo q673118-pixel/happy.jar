@@ -62,23 +62,23 @@ fn nearest_visible_player(
     host: &dyn Host,
     entity: EntityRef,
 ) -> Option<(f64, LivingRef, [f64; 3])> {
-    let level = host.entity_level(entity)?;
-    let origin = host.entity_position(entity)?;
+    let level = entity.level(host)?;
+    let origin = entity.position(host)?;
     let mob_living = host.living(entity)?;
-    let players = host.level_online_players(level)?;
+    let players = level.online_players(host)?;
 
     players
         .into_iter()
         .filter(|player| {
-            host.player_is_spectator(*player) != Some(true)
-                && host.player_is_creative(*player) != Some(true)
+            player.is_spectator(host) != Some(true)
+                && player.is_creative(host) != Some(true)
         })
         .filter_map(|player| {
             let target_entity = player.entity();
-            let position = host.entity_position(target_entity)?;
+            let position = target_entity.position(host)?;
             let living = host.living(target_entity)?;
-            if host.living_alive(living) != Some(true)
-                || host.living_has_line_of_sight(mob_living, target_entity) != Some(true)
+            if living.alive(host) != Some(true)
+                || mob_living.has_line_of_sight(host, target_entity) != Some(true)
             {
                 return None;
             }
@@ -149,7 +149,7 @@ impl Goal for CrawlerFacingGoal {
 
     fn can_use(&mut self, cx: &mut GoalContext<'_>) -> bool {
         mode(cx.host(), cx.mob().entity()) == 3
-            && cx.host().mob_target(cx.mob()).is_some()
+            && cx.mob().target(cx.host()).is_some()
     }
 
     fn can_continue(&mut self, cx: &mut GoalContext<'_>) -> bool {
@@ -157,10 +157,10 @@ impl Goal for CrawlerFacingGoal {
     }
 
     fn tick(&mut self, cx: &mut GoalContext<'_>) {
-        let Some(target) = cx.host().mob_target(cx.mob()) else {
+        let Some(target) = cx.mob().target(cx.host()) else {
             return;
         };
-        let Some(position) = cx.host().entity_position(target.entity()) else {
+        let Some(position) = target.entity().position(cx.host()) else {
             return;
         };
         cx.look_at([position[0], position[1] + 1.0, position[2]]);
@@ -204,26 +204,26 @@ impl Goal for TargetControlGoal {
 
     fn tick(&mut self, cx: &mut GoalContext<'_>) {
         if mode(cx.host(), cx.mob().entity()) != 3 {
-            if cx.host().mob_target(cx.mob()).is_some() {
+            if cx.mob().target(cx.host()).is_some() {
                 let _ = cx.set_target(None);
             }
             self.lost_sight_ticks = 0;
             return;
         }
 
-        let current = cx.host().mob_target(cx.mob());
+        let current = cx.mob().target(cx.host());
         if let Some(target) = current {
             let host = cx.host();
             let mob_entity = cx.mob().entity();
-            let mob_position = host.entity_position(mob_entity);
-            let target_position = host.entity_position(target.entity());
+            let mob_position = mob_entity.position(host);
+            let target_position = target.entity().position(host);
             let mob_living = host.living(mob_entity);
             let valid_distance = mob_position.zip(target_position).is_some_and(|(mob, target)| {
                 distance_squared(mob, target) <= 160.0 * 160.0
             });
-            let alive = host.living_alive(target) == Some(true);
+            let alive = target.alive(host) == Some(true);
             let visible = mob_living.is_some_and(|living| {
-                host.living_has_line_of_sight(living, target.entity()) == Some(true)
+                living.has_line_of_sight(host, target.entity()) == Some(true)
             });
 
             if alive && valid_distance {

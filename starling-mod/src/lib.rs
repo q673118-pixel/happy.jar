@@ -38,7 +38,7 @@ impl Hooks for Happy {
     ) {
         let is_happy = host
             .entity(event.entity)
-            .and_then(|entity| host.entity_kind(entity))
+            .and_then(|entity| entity.kind(host))
             .and_then(mod_api::__private::entity_type_key_id)
             .is_some_and(|id| id == "happy:mystical_steve");
         if is_happy {
