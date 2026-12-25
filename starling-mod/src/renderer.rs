@@ -16,6 +16,10 @@ use std::{
 
 static BASE_MODEL: OnceLock<ModelPart> = OnceLock::new();
 
+fn elapsed_from_server_sync(server_elapsed: u32, entity_age: f32, sync_age: f32) -> u64 {
+    u64::from(server_elapsed) + (entity_age - sync_age).max(0.0).floor() as u64
+}
+
 #[derive(Default)]
 struct EntityAnimationState {
     machine: AnimationMachine,
@@ -81,10 +85,11 @@ impl MysticalSteveRenderer {
                 state.transform_elapsed_at_sync = server_elapsed;
                 state.transform_sync_age = entity_age;
             }
-            Some(
-                u64::from(state.transform_elapsed_at_sync)
-                    + (entity_age - state.transform_sync_age).max(0.0).floor() as u64,
-            )
+            Some(elapsed_from_server_sync(
+                state.transform_elapsed_at_sync,
+                entity_age,
+                state.transform_sync_age,
+            ))
         } else {
             state.transform_start_tick = None;
             state.transform_elapsed_at_sync = 0;
@@ -198,4 +203,22 @@ pub(crate) fn register(event: &mut mod_api::RegisterEntityRenderersEvent<'_>) {
         "happy:mystical_steve".into(),
         Arc::new(MysticalSteveRenderer::default()),
     );
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::elapsed_from_server_sync;
+
+    #[test]
+    fn transform_clock_uses_server_elapsed_and_client_delta() {
+        // Server start tick 1_000 is unrelated to client entity age 300.
+        assert_eq!(elapsed_from_server_sync(50, 300.0, 300.0), 50);
+        assert_eq!(elapsed_from_server_sync(50, 325.0, 300.0), 75);
+    }
+
+    #[test]
+    fn transform_clock_does_not_move_backwards_before_sync_age() {
+        assert_eq!(elapsed_from_server_sync(80, 299.0, 300.0), 80);
+    }
 }
