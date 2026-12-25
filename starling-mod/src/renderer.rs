@@ -83,9 +83,7 @@ impl MysticalSteveRenderer {
             }
             Some(
                 u64::from(state.transform_elapsed_at_sync)
-                    + entity_age
-                        .saturating_sub(state.transform_sync_age)
-                        .floor() as u64,
+                    + (entity_age - state.transform_sync_age).max(0.0).floor() as u64,
             )
         } else {
             state.transform_start_tick = None;
