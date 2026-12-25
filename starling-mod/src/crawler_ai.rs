@@ -5,30 +5,33 @@
 //! selector supplies and retains the Survival-player target only in crawler mode.
 
 use mod_api::{
-    AttachmentCodec, AttachmentError, AttachmentType, Compound, EntityPart,
-    EntityPartState, EntityRef, Goal, GoalContext, GoalFlags, GoalRegistrar, Host,
-    GameMode, LivingRef, Registrar, Tag,
+    AttachmentCodec, AttachmentDescriptor, AttachmentError, AttachmentKey, Compound,
+    EntityPart, EntityPartState, EntityRef, Goal, GoalContext, GoalFlags,
+    GoalRegistrar, Host, GameMode, Holder, LivingRef, Registrar, ServerHost, Tag,
 };
+use std::sync::{OnceLock, RwLock};
 
-static CRAWLER_STATE: AttachmentType<u64> = AttachmentType {
-    namespace: "happy",
-    name: "crawler_state",
-    default: || 0,
-    codec: Some(AttachmentCodec {
-        encode: |value| Ok([("packed".into(), Tag::Long(*value as i64))].into()),
-        decode: |data: &Compound| match data.get(&"packed".into()) {
-            Some(Tag::Long(value)) => Ok(*value as u64),
-            _ => Err(AttachmentError::Decode),
-        },
-    }),
-    copy_on_death: false,
-    sync: false,
-};
+#[derive(Clone)]
+pub(crate) struct CrawlerPart {
+    state: AttachmentKey<u64>,
+}
 
-pub(crate) struct CrawlerPart;
+static PART: OnceLock<RwLock<Option<CrawlerPart>>> = OnceLock::new();
+
+pub(crate) fn part() -> Option<CrawlerPart> {
+    PART.get_or_init(|| RwLock::new(None))
+        .read()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone()
+}
 
 impl EntityPart for CrawlerPart {
-    fn register_goals(&self, goals: &mut GoalRegistrar<'_>) {
+    fn register_goals(
+        &self,
+        _host: &mut dyn ServerHost,
+        event: &mut mod_api::RegisterGoalsEvent<'_, '_>,
+    ) {
+        let goals: &mut GoalRegistrar<'_> = &mut event.goals;
         // Priority zero owns the target selector. It clears vanilla's target
         // outside crawler mode and retains a valid victim briefly behind cover.
         goals.add_target_goal(0, TargetControlGoal::default());
@@ -41,13 +44,20 @@ impl EntityPart for CrawlerPart {
     }
 }
 
+#[mod_api::sunrise_part]
 impl EntityPartState for CrawlerPart {
     type Data = u64;
-    const DATA: &'static AttachmentType<u64> = &CRAWLER_STATE;
+
+    fn state_key(&self) -> &AttachmentKey<Self::Data> {
+        &self.state
+    }
 }
 
 pub(crate) fn mode(host: &dyn Host, entity: EntityRef) -> u8 {
-    CrawlerPart::state(host, entity).unwrap_or(0) as u8 & 0b11
+    part()
+        .and_then(|part| part.state(host, entity, |value| *value).ok())
+        .unwrap_or(0) as u8
+        & 0b11
 }
 
 fn distance_squared(a: [f64; 3], b: [f64; 3]) -> f64 {
@@ -259,5 +269,25 @@ impl Goal for TargetControlGoal {
 }
 
 pub(crate) fn register(r: &mut dyn Registrar) {
-    let _ = r.entity_part_with_state("happy:mystical_steve", CrawlerPart);
+    let descriptor = AttachmentDescriptor::new("happy:crawler_state", || 0_u64).serialize(
+        AttachmentCodec {
+            encode: |value, _context| {
+                Ok(Some([("packed".into(), Tag::Long(*value as i64))].into()))
+            },
+            decode: |data: &Compound, _context| match data.get_str("packed") {
+                Some(Tag::Long(value)) => Ok(*value as u64),
+                _ => Err(AttachmentError::Decode),
+            },
+        },
+    );
+    let Ok(key) = r.register_attachment_type(descriptor) else {
+        return;
+    };
+    let part = CrawlerPart { state: key };
+    let _ = PART
+        .get_or_init(|| RwLock::new(None))
+        .write()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .replace(part.clone());
+    let _ = r.entity_part_with_state("happy:mystical_steve", part);
 }
