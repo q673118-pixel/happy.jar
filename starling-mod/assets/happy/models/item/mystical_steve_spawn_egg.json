@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "happy:item/mystical_steve_spawn_egg"
+  }
+}
