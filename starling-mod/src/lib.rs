@@ -18,7 +18,8 @@ struct Happy;
 impl Hooks for Happy {
     fn register(&self, r: &mut dyn Registrar, _context: &RegistrationContext) {
         crawler_ai::register(r);
-        let mut payloads = r.payload_handlers().registrar("1");
+        let mut handlers = r.payload_handlers();
+        let mut payloads = handlers.registrar("1");
         payloads.play_raw(PayloadId("happy:visual_state".into()), None);
     }
 
