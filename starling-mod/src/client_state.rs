@@ -9,6 +9,7 @@ use std::sync::{
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct VisualState {
+    /// 0 NORMAL, 1 WATCHING, 2 TRANSFORMING, 3 CRAWLER.
     pub mode: u8,
     pub variant: bool,
     pub start_tick: u32,
@@ -50,7 +51,7 @@ pub(crate) fn receive(packet: &ClientPacket) {
 
     let entity_id = u32::from_le_bytes([data[4], data[5], data[6], data[7]]);
     let mode = data[8];
-    if mode > 2 {
+    if mode > 3 {
         return;
     }
     let state = VisualState {

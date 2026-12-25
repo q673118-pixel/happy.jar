@@ -1,27 +1,50 @@
-//! Server-authoritative Steve → transformation → crawler state and visual sync.
+//! Server-authoritative NORMAL → WATCHING → TRANSFORMING → CRAWLER state.
 
 use crate::{client_state::VisualState, crawler_ai::CrawlerPart};
 use mod_api::{
     self, EntityPartState, EntityRef, Host, PayloadBytes, PayloadId, PlayerRef, ServerHost,
 };
 
-const WATCH_RANGE_SQUARED: f64 = 150.0 * 150.0;
+const WATCH_RANGE_SQUARED: f64 = 160.0 * 160.0;
 const TRANSFORM_RANGE_SQUARED: f64 = 10.0 * 10.0;
 const TRACKING_RANGE_SQUARED: f64 = 128.0 * 128.0;
+const MODE_MASK: u64 = 0b11;
+const VARIANT_BIT: u64 = 1 << 2;
+const LOST_SIGHT_SHIFT: u32 = 3;
+const LOST_SIGHT_MASK: u64 = 0x7f;
+const START_TICK_SHIFT: u32 = 10;
 
-fn unpack(raw: u64, server_tick: u64) -> VisualState {
-    VisualState {
-        mode: (raw & 0b11) as u8,
-        variant: raw & 0b100 != 0,
-        start_tick: (raw >> 3) as u32,
-        server_tick: server_tick as u32,
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct PersistedState {
+    mode: u8,
+    variant: bool,
+    lost_sight_ticks: u8,
+    start_tick: u32,
+}
+
+fn unpack(raw: u64) -> PersistedState {
+    PersistedState {
+        mode: (raw & MODE_MASK) as u8,
+        variant: raw & VARIANT_BIT != 0,
+        lost_sight_ticks: ((raw >> LOST_SIGHT_SHIFT) & LOST_SIGHT_MASK) as u8,
+        start_tick: (raw >> START_TICK_SHIFT) as u32,
     }
 }
 
-fn pack(state: VisualState) -> u64 {
-    (u64::from(state.start_tick) << 3)
+fn pack(state: PersistedState) -> u64 {
+    (u64::from(state.start_tick) << START_TICK_SHIFT)
+        | ((u64::from(state.lost_sight_ticks) & LOST_SIGHT_MASK) << LOST_SIGHT_SHIFT)
         | (u64::from(state.variant) << 2)
         | u64::from(state.mode & 0b11)
+}
+
+fn visual(state: PersistedState, tick: u64) -> VisualState {
+    VisualState {
+        mode: state.mode,
+        variant: state.variant,
+        start_tick: state.start_tick,
+        server_tick: tick as u32,
+    }
 }
 
 fn distance_squared(a: [f64; 3], b: [f64; 3]) -> f64 {
@@ -31,10 +54,12 @@ fn distance_squared(a: [f64; 3], b: [f64; 3]) -> f64 {
     dx * dx + dy * dy + dz * dz
 }
 
-fn nearest_survival_player_distance(host: &dyn Host, entity: EntityRef) -> Option<f64> {
+fn nearest_visible_player_distance(host: &dyn Host, entity: EntityRef) -> Option<f64> {
     let level = host.entity_level(entity)?;
     let origin = host.entity_position(entity)?;
+    let mob_living = host.living(entity)?;
     let players = host.level_online_players(level)?;
+
     players
         .into_iter()
         .filter(|player| {
@@ -42,12 +67,17 @@ fn nearest_survival_player_distance(host: &dyn Host, entity: EntityRef) -> Optio
                 && host.player_is_creative(*player) != Some(true)
         })
         .filter_map(|player| {
-            let target_entity = player.entity();
-            let position = host.entity_position(target_entity)?;
-            let living = host.living(target_entity)?;
-            (host.living_alive(living) == Some(true))
-                .then_some(distance_squared(origin, position))
+            let target = player.entity();
+            let position = host.entity_position(target)?;
+            let living = host.living(target)?;
+            if host.living_alive(living) != Some(true)
+                || host.living_has_line_of_sight(mob_living, target) != Some(true)
+            {
+                return None;
+            }
+            Some(distance_squared(origin, position))
         })
+        .filter(|distance| *distance <= WATCH_RANGE_SQUARED)
         .min_by(f64::total_cmp)
 }
 
@@ -82,7 +112,7 @@ pub(crate) fn send_to_tracking_player(
         return;
     };
     let tick = host.entity_tick_count(entity).unwrap_or(0).max(0) as u64;
-    send_to_player(host, entity, player, unpack(raw, tick), tick);
+    send_to_player(host, entity, player, visual(unpack(raw), tick), tick);
 }
 
 fn send_to_nearby(
@@ -112,36 +142,57 @@ fn send_to_nearby(
 }
 
 pub(crate) fn tick(host: &mut dyn ServerHost, entity: EntityRef) {
+    let tick = host.entity_tick_count(entity).unwrap_or(0).max(0) as u64;
     let outcome = CrawlerPart::edit_state(host, entity, |host, raw| {
-        let tick = host.entity_tick_count(entity).unwrap_or(0).max(0) as u64;
-        let previous = unpack(*raw, tick);
+        let previous = unpack(*raw);
         let mut next = previous;
+        let nearest = nearest_visible_player_distance(host, entity);
 
         match next.mode {
+            // NORMAL: vanilla zombie strolling remains active until a visible
+            // Survival player enters the original 160-block detection radius.
             0 => {
-                if nearest_survival_player_distance(host, entity)
-                    .is_some_and(|distance| distance <= TRANSFORM_RANGE_SQUARED)
-                {
+                if nearest.is_some() {
                     next.mode = 1;
-                    next.variant = host
-                        .entity_uuid(entity)
-                        .unwrap_or(entity.id() as u128)
-                        & 1
-                        != 0;
-                    next.start_tick = tick as u32;
+                    next.lost_sight_ticks = 0;
                 }
             }
+            // WATCHING: remain stationary and face the visible player. If sight
+            // is lost, keep watching for 40 ticks before returning to NORMAL.
             1 => {
+                if let Some(distance) = nearest {
+                    next.lost_sight_ticks = 0;
+                    if distance <= TRANSFORM_RANGE_SQUARED {
+                        next.mode = 2;
+                        next.variant = host
+                            .entity_uuid(entity)
+                            .unwrap_or(entity.id() as u128)
+                            .wrapping_add(tick as u128)
+                            & 1
+                            != 0;
+                        next.start_tick = tick as u32;
+                    }
+                } else {
+                    next.lost_sight_ticks = next.lost_sight_ticks.saturating_add(1);
+                    if next.lost_sight_ticks > 40 {
+                        next.mode = 0;
+                        next.lost_sight_ticks = 0;
+                    }
+                }
+            }
+            // TRANSFORMING: both clips have independent server-timed lengths.
+            2 => {
                 let duration = if next.variant { 236 } else { 208 };
-                if tick.saturating_sub(u64::from(next.start_tick)) >= duration {
-                    next.mode = 2;
+                if tick.wrapping_sub(u64::from(next.start_tick)) >= duration {
+                    next.mode = 3;
+                    next.lost_sight_ticks = 0;
                 }
             }
             _ => {}
         }
 
         *raw = pack(next);
-        (next != previous || tick % 100 == 0).then_some((next, tick))
+        (next != previous || tick % 100 == 0).then_some((visual(next, tick), tick))
     });
 
     if let Ok(Some((state, tick))) = outcome {
@@ -151,4 +202,26 @@ pub(crate) fn tick(host: &mut dyn ServerHost, entity: EntityRef) {
 
 pub(crate) fn is_happy_kind(kind: &str) -> bool {
     kind == "happy:mystical_steve"
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn packed_state_round_trips_every_field() {
+        let state = PersistedState {
+            mode: 2,
+            variant: true,
+            lost_sight_ticks: 39,
+            start_tick: 0x1234_5678,
+        };
+        assert_eq!(unpack(pack(state)), state);
+    }
+
+    #[test]
+    fn crawler_mode_is_three_and_does_not_alias_transform() {
+        let state = PersistedState { mode: 3, ..PersistedState::default() };
+        assert_eq!(unpack(pack(state)).mode, 3);
+    }
 }

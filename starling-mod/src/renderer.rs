@@ -55,7 +55,7 @@ impl MysticalSteveRenderer {
         let delta = state.last_tick.map_or(1, |last| game_tick.saturating_sub(last));
         if state.last_tick.is_some_and(|last| game_tick < last)
             || delta > 40
-            || (visual.mode == 0 && state.last_mode != 0)
+            || (visual.mode <= 1 && state.last_mode >= 2)
         {
             *state = EntityAnimationState::default();
         }
@@ -63,14 +63,14 @@ impl MysticalSteveRenderer {
         let steps = state.last_tick.map_or(1, |last| {
             game_tick.saturating_sub(last).clamp(0, 40)
         });
-        let since_transform = (visual.mode > 0).then(|| {
+        let since_transform = (visual.mode >= 2).then(|| {
             let from_entity_age = game_tick.saturating_sub(u64::from(visual.start_tick));
             let from_server_update =
                 u64::from(visual.server_tick.saturating_sub(visual.start_tick));
             from_entity_age.max(from_server_update)
         });
         let speed = f64::from(living.walk_animation_speed);
-        let dx = if visual.mode == 2 { speed * 0.2 } else { speed / 20.0 };
+        let dx = if visual.mode == 3 { speed * 0.2 } else { speed / 20.0 };
 
         for _ in 0..steps {
             state.frame = Some(state.machine.tick(
@@ -127,11 +127,11 @@ impl EntityRenderer for MysticalSteveRenderer {
         let visual = client_state::get(entity.id);
 
         match visual.mode {
-            0 => {
+            0 | 1 => {
                 set_visible(&mut model, CRAWLER_BONES, false);
                 set_visible(&mut model, &["eyes_rolled", "eyes_dead"], false);
             }
-            1 => {
+            2 => {
                 set_visible(&mut model, CRAWLER_BONES, true);
                 set_visible(&mut model, &["eyes_rolled", "eyes_dead"], true);
             }

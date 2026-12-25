@@ -1,4 +1,8 @@
-//! Entity-part state, player watching, target control and crawler pursuit.
+//! Native entity goals for the Mystical Steve entity.
+//!
+//! The pinned 26.3 API exposes target selection and the vanilla mob-goal
+//! scheduler. The zombie template retains its native melee goal; our target
+//! selector supplies and retains the Survival-player target only in crawler mode.
 
 use mod_api::{
     self, AttachmentCodec, AttachmentError, AttachmentType, Compound, EntityPart,
@@ -25,12 +29,12 @@ pub(crate) struct CrawlerPart;
 
 impl EntityPart for CrawlerPart {
     fn register_goals(&self, goals: &mut GoalRegistrar<'_>) {
-        // Keep vanilla target goals from acquiring players before the transformation.
-        goals.add_target_goal(0, TargetControlGoal);
-        // Steve watches nearby survival players without walking; during transformation
-        // the same goal keeps the entity stationary even if the player moves away.
-        goals.add_goal(0, SteveControlGoal);
-        goals.add_goal(0, CrawlerHuntGoal::default());
+        // Priority zero owns the target selector. It clears vanilla's target
+        // outside crawler mode and retains a valid victim briefly behind cover.
+        goals.add_target_goal(0, TargetControlGoal::default());
+        // Watching and transforming own movement/look. In crawler mode the
+        // zombie template's native melee goal owns pursuit and attacks.
+        goals.add_goal(1, SteveControlGoal);
     }
 }
 
@@ -50,12 +54,13 @@ fn distance_squared(a: [f64; 3], b: [f64; 3]) -> f64 {
     dx * dx + dy * dy + dz * dz
 }
 
-fn nearest_player(
+fn nearest_visible_player(
     host: &dyn Host,
     entity: EntityRef,
 ) -> Option<(f64, LivingRef, [f64; 3])> {
     let level = host.entity_level(entity)?;
     let origin = host.entity_position(entity)?;
+    let mob_living = host.living(entity)?;
     let players = host.level_online_players(level)?;
 
     players
@@ -68,10 +73,13 @@ fn nearest_player(
             let target_entity = player.entity();
             let position = host.entity_position(target_entity)?;
             let living = host.living(target_entity)?;
-            if host.living_alive(living) != Some(true) {
+            if host.living_alive(living) != Some(true)
+                || host.living_has_line_of_sight(mob_living, target_entity) != Some(true)
+            {
                 return None;
             }
-            Some((distance_squared(origin, position), living, position))
+            let distance = distance_squared(origin, position);
+            (distance <= 160.0 * 160.0).then_some((distance, living, position))
         })
         .min_by(|a, b| a.0.total_cmp(&b.0))
 }
@@ -86,7 +94,8 @@ impl Goal for SteveControlGoal {
     fn can_use(&mut self, cx: &mut GoalContext<'_>) -> bool {
         let current_mode = mode(cx.host(), cx.mob().entity());
         current_mode == 1
-            || (current_mode == 0 && nearest_player(cx.host(), cx.mob().entity()).is_some())
+            || current_mode == 2
+            || (current_mode == 0 && nearest_visible_player(cx.host(), cx.mob().entity()).is_some())
     }
 
     fn can_continue(&mut self, cx: &mut GoalContext<'_>) -> bool {
@@ -103,8 +112,14 @@ impl Goal for SteveControlGoal {
 
     fn tick(&mut self, cx: &mut GoalContext<'_>) {
         cx.stop_navigation();
-        if let Some((_, _, position)) = nearest_player(cx.host(), cx.mob().entity()) {
-            cx.look_at([position[0], position[1] + 1.35, position[2]]);
+        // Once transformation starts, preserve the facing direction chosen
+        // immediately before it; do not keep tracking a moving player.
+        if mode(cx.host(), cx.mob().entity()) != 2 {
+            if let Some((_, _, position)) =
+                nearest_visible_player(cx.host(), cx.mob().entity())
+            {
+                cx.look_at([position[0], position[1] + 1.35, position[2]]);
+            }
         }
     }
 
@@ -121,7 +136,10 @@ impl Goal for SteveControlGoal {
     }
 }
 
-struct TargetControlGoal;
+#[derive(Default)]
+struct TargetControlGoal {
+    lost_sight_ticks: u8,
+}
 
 impl Goal for TargetControlGoal {
     fn flags(&self) -> GoalFlags {
@@ -136,37 +154,54 @@ impl Goal for TargetControlGoal {
         true
     }
 
-    fn start(&mut self, cx: &mut GoalContext<'_>) {
-        self.tick(cx);
+    fn start(&mut self, _cx: &mut GoalContext<'_>) {
+        self.lost_sight_ticks = 0;
     }
 
     fn stop(&mut self, cx: &mut GoalContext<'_>) {
         let _ = cx.set_target(None);
+        self.lost_sight_ticks = 0;
     }
 
     fn tick(&mut self, cx: &mut GoalContext<'_>) {
-        if mode(cx.host(), cx.mob().entity()) != 2 {
+        if mode(cx.host(), cx.mob().entity()) != 3 {
             if cx.host().mob_target(cx.mob()).is_some() {
                 let _ = cx.set_target(None);
             }
+            self.lost_sight_ticks = 0;
             return;
         }
 
         let current = cx.host().mob_target(cx.mob());
-        let current_is_valid = current.is_some_and(|target| {
+        if let Some(target) = current {
             let host = cx.host();
-            let mob_position = host.entity_position(cx.mob().entity());
+            let mob_entity = cx.mob().entity();
+            let mob_position = host.entity_position(mob_entity);
             let target_position = host.entity_position(target.entity());
-            host.living_alive(target) == Some(true)
-                && mob_position.zip(target_position).is_some_and(|(mob, target)| {
-                    distance_squared(mob, target) <= 150.0 * 150.0
-                })
-        });
-        if current_is_valid {
-            return;
+            let mob_living = host.living(mob_entity);
+            let valid_distance = mob_position.zip(target_position).is_some_and(|(mob, target)| {
+                distance_squared(mob, target) <= 160.0 * 160.0
+            });
+            let alive = host.living_alive(target) == Some(true);
+            let visible = mob_living.is_some_and(|living| {
+                host.living_has_line_of_sight(living, target.entity()) == Some(true)
+            });
+
+            if alive && valid_distance {
+                if visible {
+                    self.lost_sight_ticks = 0;
+                    return;
+                }
+                self.lost_sight_ticks = self.lost_sight_ticks.saturating_add(1);
+                if self.lost_sight_ticks <= 100 {
+                    return;
+                }
+            }
         }
 
-        let target = nearest_player(cx.host(), cx.mob().entity()).map(|(_, living, _)| living);
+        self.lost_sight_ticks = 0;
+        let target = nearest_visible_player(cx.host(), cx.mob().entity())
+            .map(|(_, living, _)| living);
         let _ = cx.set_target(target);
     }
 
@@ -180,98 +215,6 @@ impl Goal for TargetControlGoal {
 
     fn name(&self) -> &'static str {
         "happy:crawler_target_control"
-    }
-}
-
-#[derive(Default)]
-struct CrawlerHuntGoal {
-    repath_cooldown: u8,
-    last_target_position: Option<[f64; 3]>,
-}
-
-impl CrawlerHuntGoal {
-    fn target_position(cx: &GoalContext<'_>) -> Option<[f64; 3]> {
-        let host = cx.host();
-        let target = host.mob_target(cx.mob())?;
-        host.entity_position(target.entity())
-    }
-
-    fn mob_position(cx: &GoalContext<'_>) -> Option<[f64; 3]> {
-        cx.host().entity_position(cx.mob().entity())
-    }
-
-    fn should_repath(&self, target: [f64; 3]) -> bool {
-        self.last_target_position
-            .is_none_or(|last| distance_squared(last, target) >= 1.0)
-    }
-}
-
-impl Goal for CrawlerHuntGoal {
-    fn flags(&self) -> GoalFlags {
-        GoalFlags::MOVE.union(GoalFlags::LOOK)
-    }
-
-    fn can_use(&mut self, cx: &mut GoalContext<'_>) -> bool {
-        let (Some(target), Some(mob)) =
-            (Self::target_position(cx), Self::mob_position(cx))
-        else {
-            return false;
-        };
-        distance_squared(target, mob) > 12.25
-    }
-
-    fn can_continue(&mut self, cx: &mut GoalContext<'_>) -> bool {
-        let (Some(target), Some(mob)) =
-            (Self::target_position(cx), Self::mob_position(cx))
-        else {
-            return false;
-        };
-        distance_squared(target, mob) > 12.25
-    }
-
-    fn start(&mut self, cx: &mut GoalContext<'_>) {
-        self.repath_cooldown = 0;
-        self.last_target_position = None;
-        if let Some(target) = Self::target_position(cx) {
-            let _ = cx.move_to(target, 1.25);
-            self.last_target_position = Some(target);
-            self.repath_cooldown = 5;
-        }
-    }
-
-    fn stop(&mut self, cx: &mut GoalContext<'_>) {
-        cx.stop_navigation();
-        self.repath_cooldown = 0;
-        self.last_target_position = None;
-    }
-
-    fn tick(&mut self, cx: &mut GoalContext<'_>) {
-        let Some(target) = Self::target_position(cx) else {
-            cx.stop_navigation();
-            return;
-        };
-        cx.look_at([target[0], target[1] + 1.25, target[2]]);
-
-        if self.repath_cooldown > 0 {
-            self.repath_cooldown -= 1;
-        }
-        if self.repath_cooldown == 0 || self.should_repath(target) {
-            let _ = cx.move_to(target, 1.25);
-            self.last_target_position = Some(target);
-            self.repath_cooldown = 5;
-        }
-    }
-
-    fn requires_update_every_tick(&self) -> bool {
-        true
-    }
-
-    fn is_interruptable(&self) -> bool {
-        false
-    }
-
-    fn name(&self) -> &'static str {
-        "happy:crawler_hunt"
     }
 }
 
