@@ -281,7 +281,7 @@ pub(crate) fn register(r: &mut dyn Registrar) {
                 Ok(Some([("packed".into(), Tag::Long(*value as i64))].into()))
             },
             decode: |data: &Compound, _context| match data.get(&"packed".into()) {
-                Some(Tag::Long(value)) => Ok(value as u64),
+                Some(Tag::Long(value)) => Ok(*value as u64),
                 _ => Err(AttachmentError::Decode),
             },
         },
