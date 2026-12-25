@@ -52,7 +52,7 @@ impl Clip {
         }
     }
 
-    pub const fn name(self, second_variant: bool) -> &'static str {
+    pub fn name(self, second_variant: bool) -> &'static str {
         if self == Self::Transform && second_variant {
             return "transform_2";
         }
