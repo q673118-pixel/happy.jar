@@ -106,7 +106,10 @@ pub(crate) fn send_to_tracking_player(
     entity: EntityRef,
     player: PlayerRef,
 ) {
-    let Ok(raw) = CrawlerPart::state(host, entity) else {
+    let Some(part) = crate::crawler_ai::part() else {
+        return;
+    };
+    let Ok(raw) = part.state(host, entity, |value| *value) else {
         return;
     };
     let tick = entity.tick_count(host).unwrap_or(0).max(0) as u64;
@@ -141,7 +144,10 @@ fn send_to_nearby(
 
 pub(crate) fn tick(host: &mut dyn ServerHost, entity: EntityRef) {
     let tick = entity.tick_count(host).unwrap_or(0).max(0) as u64;
-    let outcome = CrawlerPart::edit_state(host, entity, |host, raw| {
+    let Some(part) = crate::crawler_ai::part() else {
+        return;
+    };
+    let outcome = part.edit_state(host, entity, |host, _tx, raw| {
         let previous = unpack(*raw);
         let mut next = previous;
         let nearest = nearest_visible_player_distance(host, entity);
