@@ -4,6 +4,7 @@ use crate::{client_state::VisualState, crawler_ai::CrawlerPart};
 use mod_api::{
     EntityPartState, EntityRef, GameMode, Host, PayloadBytes, PayloadId, PlayerRef, ServerHost,
 };
+use core::ops::ControlFlow;
 
 const WATCH_RANGE_SQUARED: f64 = 160.0 * 160.0;
 const TRANSFORM_RANGE_SQUARED: f64 = 10.0 * 10.0;
@@ -58,25 +59,30 @@ fn nearest_visible_player_distance(host: &dyn Host, entity: EntityRef) -> Option
     let level = entity.level(host)?;
     let origin = entity.position(host)?;
     let eye = entity.eye_position(host)?;
-    let players = level.online_players(host)?;
-
-    players
-        .into_iter()
-        .filter(|player| player.game_mode(host) == Some(GameMode::Survival))
-        .filter_map(|player| {
+    let mut nearest: Option<f64> = None;
+    let _ = level.visit_online_players(host, &mut |player| {
+        if player.game_mode(host) == Some(GameMode::Survival) {
             let target = player.entity();
-            let position = target.position(host)?;
-            let target_eye = target.eye_position(host)?;
-            let living = host.living(target)?;
-            if living.alive(host) != Some(true)
-                || level.line_of_sight(host, eye, target_eye) != Some(true)
-            {
-                return None;
+            if let (Some(position), Some(target_eye), Some(living)) = (
+                target.position(host),
+                target.eye_position(host),
+                host.living(target),
+            ) {
+                if living.alive(host) == Some(true)
+                    && level.line_of_sight(host, eye, target_eye) == Some(true)
+                {
+                    let distance = distance_squared(origin, position);
+                    if distance <= WATCH_RANGE_SQUARED
+                        && nearest.is_none_or(|current| distance < current)
+                    {
+                        nearest = Some(distance);
+                    }
+                }
             }
-            Some(distance_squared(origin, position))
-        })
-        .filter(|distance| *distance <= WATCH_RANGE_SQUARED)
-        .min_by(f64::total_cmp)
+        }
+        ControlFlow::Continue(())
+    });
+    nearest
 }
 
 fn encode(entity: EntityRef, state: VisualState, tick: u64) -> PayloadBytes {
@@ -128,9 +134,13 @@ fn send_to_nearby(
     let Some(origin) = entity.position(host) else {
         return;
     };
-    let Some(players) = level.online_players(host) else {
+    let mut players = Vec::new();
+    if level.visit_online_players(host, &mut |player| {
+        players.push(player);
+        ControlFlow::Continue(())
+    }).is_err() {
         return;
-    };
+    }
     let id = PayloadId("happy:visual_state".into());
     for player in players {
         let Some(position) = player.entity().position(host) else {
