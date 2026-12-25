@@ -3,7 +3,8 @@
 ## Source of truth
 
 The source Java/Fabric mod remains unchanged at the repository root. The port reads the
-latest working implementation from branch `animation-rework-25`.
+latest working implementation from branch `animation-rework-25` (not `main`).
+Original GeckoLib source files are kept in `reference/geckolib/`, outside the packaged `assets/` tree.
 
 ## Existing behavior to preserve
 
@@ -27,7 +28,7 @@ Steve idle/start/walk/stop clips. Crawler-mode selection and transformation play
 server-to-client state bridge.
 
 The copied GeckoLib `.geo.json` and `.animation.json` files are preserved under
-`assets/happy/reference/geckolib/` for conversion. They are not directly executable by
+`reference/geckolib/` for conversion. They are not directly executable by
 Horizon: this port must register a Horizon model layer and implement an
 `EntityRenderer` using the Horizon drawing API. The renderer can use a baked
 `ModelPart` hierarchy; animation must be evaluated by Rust code against the
@@ -35,10 +36,7 @@ current entity render state/animation state.
 
 ## Entity and AI architecture
 
-The native AI currently has a target-selector goal that picks the nearest non-creative,
-non-spectator online player within 150 blocks, plus a MOVE+LOOK pursuit goal that owns facing
-and navigation while the target is farther than melee range. This is a first targeting pass;
-line-of-sight policy, stalk/flank/ambush/retreat states and actual Starling play-testing remain.
+The native AI uses a server-side 160-block line-of-sight watch selector, a 40-tick lost-sight grace period, and the original 10-block transformation trigger. During crawler mode, a target-selector goal chooses and retains a visible Survival player (up to 100 ticks after line of sight is lost). The custom entity copies the vanilla zombie template, so its native melee goal supplies navigation and attacks while the target-selector part supplies the victim. The pinned 26.3 public goal API does not expose the later `GoalContext::attack` helper, so a custom movement goal cannot safely replace vanilla melee and still issue its own attacks. Stalking, flanking, ambush and retreat are not implemented in the source Java branch and remain a separate extension; actual Starling play-testing is also required.
 
 The intended entity id is `happy:mystical_steve`. The content entity type schema does not expose dimensions, so the native `entity_size` hook filters by the resolved entity type and sets width 1.0, height 2.25 and eye height 2.0. Horizon content entity types are
 declared in `data/happy/horizon/entity_type/`; a living type copies a supported vanilla
