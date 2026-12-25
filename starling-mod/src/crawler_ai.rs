@@ -5,12 +5,117 @@ use mod_api::{
 };
 
 struct CrawlerPart;
+#[derive(Default)]
+struct AcquirePlayerGoal {
+    selected: Option<mod_api::LivingRef>,
+}
+
+impl AcquirePlayerGoal {
+    const RANGE_SQUARED: f64 = 150.0 * 150.0;
+
+    fn distance_squared(a: [f64; 3], b: [f64; 3]) -> f64 {
+        let dx = a[0] - b[0];
+        let dy = a[1] - b[1];
+        let dz = a[2] - b[2];
+        dx * dx + dy * dy + dz * dz
+    }
+
+    fn target_in_range(cx: &GoalContext<'_>, target: mod_api::LivingRef) -> bool {
+        let host = cx.host();
+        let Some(mob_pos) = host.entity_position(cx.mob().entity()) else {
+            return false;
+        };
+        let Some(target_pos) = host.entity_position(target.entity()) else {
+            return false;
+        };
+        host.living_alive(target) == Some(true)
+            && Self::distance_squared(mob_pos, target_pos) <= Self::RANGE_SQUARED
+    }
+}
+
+impl Goal for AcquirePlayerGoal {
+    fn flags(&self) -> GoalFlags {
+        GoalFlags::TARGET
+    }
+
+    fn can_use(&mut self, cx: &mut GoalContext<'_>) -> bool {
+        let host = cx.host();
+        if host.mob_target(cx.mob()).is_some() {
+            self.selected = None;
+            return false;
+        }
+
+        let Some(level) = host.entity_level(cx.mob().entity()) else {
+            return false;
+        };
+        let Some(origin) = host.entity_position(cx.mob().entity()) else {
+            return false;
+        };
+        let Some(players) = host.level_online_players(level) else {
+            return false;
+        };
+
+        self.selected = players
+            .into_iter()
+            .filter(|player| {
+                host.player_is_spectator(*player) != Some(true)
+                    && host.player_is_creative(*player) != Some(true)
+            })
+            .filter_map(|player| {
+                let entity = player.entity();
+                let position = host.entity_position(entity)?;
+                let living = host.living(entity)?;
+                let distance = Self::distance_squared(origin, position);
+                (distance <= Self::RANGE_SQUARED
+                    && host.living_alive(living) == Some(true))
+                    .then_some((distance, living))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, living)| living);
+
+        self.selected.is_some()
+    }
+
+    fn can_continue(&mut self, cx: &mut GoalContext<'_>) -> bool {
+        cx.host()
+            .mob_target(cx.mob())
+            .is_some_and(|target| Self::target_in_range(cx, target))
+    }
+
+    fn start(&mut self, cx: &mut GoalContext<'_>) {
+        if let Some(target) = self.selected.take() {
+            let _ = cx.set_target(Some(target));
+        }
+    }
+
+    fn stop(&mut self, cx: &mut GoalContext<'_>) {
+        let current = cx.host().mob_target(cx.mob());
+        if current.is_some_and(|target| !Self::target_in_range(cx, target)) {
+            let _ = cx.set_target(None);
+        }
+        self.selected = None;
+    }
+
+    fn requires_update_every_tick(&self) -> bool {
+        true
+    }
+
+    fn is_interruptable(&self) -> bool {
+        false
+    }
+
+    fn name(&self) -> &'static str {
+        "happy:acquire_player_150"
+    }
+}
+
 
 #[mod_api::horizon_part]
 impl EntityPart for CrawlerPart {
     fn register_goals(&self, goals: &mut GoalRegistrar<'_>) {
         // Highest movement/look priority: while a target exists, vanilla wander/look
         // goals cannot redirect the crawler away from its current target.
+        goals.add_target_goal(0, AcquirePlayerGoal::default());
         goals.add_goal(0, CrawlerHuntGoal::default());
     }
 }
