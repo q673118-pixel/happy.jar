@@ -13,7 +13,7 @@ public final class SteveAnim {
         STEVE_WALK("walk_steve", true, 0, false),
         STEVE_STOP("steve_walk_stop", false, 12, false),
 
-        TRANSFORM("transform", false, 208, true),
+        TRANSFORM("transform", false, 148, true),
         IDLE("idle_crawler", true, 0, true),
         WALK_START("walk_start", false, 8, true),
         WALK("walk_crawler", true, 0, true),
@@ -42,7 +42,7 @@ public final class SteveAnim {
         }
 
         int durationTicks(boolean secondVariant) {
-            return this == TRANSFORM && secondVariant ? 236 : durationTicks;
+            return this == TRANSFORM && secondVariant ? 216 : durationTicks;
         }
 
         boolean isTransition() {

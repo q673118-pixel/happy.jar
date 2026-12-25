@@ -53,7 +53,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
     private final AnimatableInstanceCache geoCache = GeckoLibUtil.createInstanceCache(this);
     private final SteveAnim animationState = new SteveAnim();
     private SteveAnim.Frame animationFrame = new SteveAnim.Frame(
-            "idle_steve_new", true, 0, SteveAnim.State.STEVE_IDLE.ordinal(), false);
+            "idle_steve", true, 0, SteveAnim.State.STEVE_IDLE.ordinal(), false);
     private boolean wasMovementLocked;
     private float lastTravelYaw;
     private boolean hasTravelYaw;
@@ -133,7 +133,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
             if (this.transformationTicks <= 0) {
                 this.setMode(CRAWLER);
             } else {
-                this.transformationTicks = variant == 1 ? 236 : 208;
+                this.transformationTicks = variant == 1 ? 216 : 148;
                 this.entityData.set(DATA_TRANSFORM_START, this.level().getGameTime());
             }
         }
@@ -250,7 +250,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
         this.entityData.set(DATA_VARIANT, variant);
         this.entityData.set(DATA_TRANSFORM_START, this.level().getGameTime());
         this.entityData.set(DATA_MODE, TRANSFORMING);
-        this.transformationTicks = variant == 0 ? 208 : 236;
+        this.transformationTicks = variant == 0 ? 148 : 216;
         getNavigation().stop();
         setDeltaMovement(0.0D, 0.0D, 0.0D);
     }
