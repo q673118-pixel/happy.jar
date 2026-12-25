@@ -4,6 +4,7 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
 pub enum Clip {
+    #[allow(dead_code)]
     PoseSteve,
     SteveIdle,
     SteveStart,
@@ -265,6 +266,7 @@ impl AnimationMachine {
         }
     }
 
+    #[cfg(test)]
     pub fn frame_for_state(state_id: u8, second_variant: bool) -> AnimationFrame {
         let state = match state_id {
             0 => Clip::PoseSteve, 1 => Clip::SteveIdle, 2 => Clip::SteveStart,

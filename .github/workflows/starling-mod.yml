@@ -29,6 +29,9 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Install wasm validation target
+        run: rustup target add wasm32-unknown-unknown
+
       - name: Install pinned Horizon mod tool
         run: cargo install --locked --git https://github.com/horizon-rust/horizon --rev 0a875da91dbb0fdcb7ba8c42c11341aa229af51a cargo-horizon-mod
 
