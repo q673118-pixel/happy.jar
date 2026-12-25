@@ -25,6 +25,7 @@ pub(crate) fn part() -> Option<CrawlerPart> {
         .clone()
 }
 
+#[mod_api::sunrise_part]
 impl EntityPart for CrawlerPart {
     fn register_goals(
         &self,
@@ -44,7 +45,6 @@ impl EntityPart for CrawlerPart {
     }
 }
 
-#[mod_api::sunrise_part]
 impl EntityPartState for CrawlerPart {
     type Data = u64;
 
