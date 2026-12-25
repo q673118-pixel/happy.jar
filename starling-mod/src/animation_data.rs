@@ -184,28 +184,6 @@ pub(crate) fn apply(model: &mut ModelPart, name: &str, time_seconds: f32) -> boo
     true
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn bank_contains_all_source_clips() {
-        assert_eq!(clips().len(), 25);
-        assert!(clips().iter().any(|clip| clip.name == "transform_2"));
-        assert!(clips().iter().any(|clip| clip.name == "run_crawler_2"));
-    }
-
-    #[test]
-    fn linear_sampling_uses_neighbouring_keyframes() {
-        let keys = [
-            Keyframe { time: 0.0, value: [0.0, 2.0, 4.0] },
-            Keyframe { time: 2.0, value: [2.0, 4.0, 8.0] },
-        ];
-        assert_eq!(sample(&keys, 1.0), [1.0, 3.0, 6.0]);
-    }
-}
-
-
 // Embedded as Rust source because Starling's .hmod -> .smod importer
 // does not preserve arbitrary binary files inside src/.
 const ANIMATION_DATA_BASE64: &str = r#"
@@ -5775,4 +5753,25 @@ fn decode_base64(input: &str) -> Option<Vec<u8>> {
         }
     }
     Some(output)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bank_contains_all_source_clips() {
+        assert_eq!(clips().len(), 25);
+        assert!(clips().iter().any(|clip| clip.name == "transform_2"));
+        assert!(clips().iter().any(|clip| clip.name == "run_crawler_2"));
+    }
+
+    #[test]
+    fn linear_sampling_uses_neighbouring_keyframes() {
+        let keys = [
+            Keyframe { time: 0.0, value: [0.0, 2.0, 4.0] },
+            Keyframe { time: 2.0, value: [2.0, 4.0, 8.0] },
+        ];
+        assert_eq!(sample(&keys, 1.0), [1.0, 3.0, 6.0]);
+    }
 }
