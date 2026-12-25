@@ -19,6 +19,11 @@ latest working implementation from branch `animation-rework-25`.
 
 ## Model and animation conversion
 
+The generated `src/model.rs` contains Horizon `ModelPart` polygons converted from the preserved
+GeckoLib geometry, including individual face UVs and the complete parent/child bone tree. The first
+renderer pass draws the Steve pose and applies a basic walk swing from `LivingRenderState`; crawler
+bone switching and clip-driven transforms are still pending.
+
 The copied GeckoLib `.geo.json` and `.animation.json` files are preserved under
 `assets/happy/reference/geckolib/` for conversion. They are not directly executable by
 Horizon: this port must register a Horizon model layer and implement an
@@ -27,6 +32,11 @@ Horizon: this port must register a Horizon model layer and implement an
 current entity render state/animation state.
 
 ## Entity and AI architecture
+
+The native AI currently has a target-selector goal that picks the nearest non-creative,
+non-spectator online player within 150 blocks, plus a MOVE+LOOK pursuit goal that owns facing
+and navigation while the target is farther than melee range. This is a first targeting pass;
+line-of-sight policy, stalk/flank/ambush/retreat states and actual Starling play-testing remain.
 
 The intended entity id is `happy:mystical_steve`. Horizon content entity types are
 declared in `data/happy/horizon/entity_type/`; a living type copies a supported vanilla
