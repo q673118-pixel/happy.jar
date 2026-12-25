@@ -23,9 +23,10 @@ Original GeckoLib source files are kept in `reference/geckolib/`, outside the pa
 The generated `src/model.rs` contains Horizon `ModelPart` polygons converted from the preserved
 GeckoLib geometry, including individual face UVs and the complete parent/child bone tree. All 25
 source clips are packed in `src/animation_data.bin`; `src/animation_data.rs` decodes them once and
-linearly interpolates their position, rotation and scale tracks. The renderer currently drives the
-Steve idle/start/walk/stop clips. Crawler-mode selection and transformation playback still need the
-server-to-client state bridge.
+linearly interpolates their position, rotation and scale tracks. The renderer consumes the
+server-authoritative mode/variant payload, switches Steve/crawler bone visibility, and plays the
+Steve, crawler and transformation clips. Transform elapsed time is rebased from the server tick
+clock to the client entity-age clock; tests cover the offset and non-backwards behavior.
 
 The copied GeckoLib `.geo.json` and `.animation.json` files are preserved under
 `reference/geckolib/` for conversion. They are not directly executable by
