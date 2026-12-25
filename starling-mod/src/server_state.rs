@@ -2,7 +2,7 @@
 
 use crate::{client_state::VisualState, crawler_ai::CrawlerPart};
 use mod_api::{
-    self, EntityPartState, EntityRef, Host, PayloadBytes, PayloadId, PlayerRef, ServerHost,
+    EntityPartState, EntityRef, Host, PayloadBytes, PayloadId, PlayerRef, ServerHost,
 };
 
 const WATCH_RANGE_SQUARED: f64 = 160.0 * 160.0;
@@ -183,7 +183,7 @@ pub(crate) fn tick(host: &mut dyn ServerHost, entity: EntityRef) {
             // TRANSFORMING: both clips have independent server-timed lengths.
             2 => {
                 let duration = if next.variant { 236 } else { 208 };
-                if tick.wrapping_sub(u64::from(next.start_tick)) >= duration {
+                if tick.saturating_sub(u64::from(next.start_tick)) >= duration {
                     next.mode = 3;
                     next.lost_sight_ticks = 0;
                 }
