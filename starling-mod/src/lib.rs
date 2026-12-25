@@ -1,4 +1,4 @@
-//! Happy — native Starling/Horizon port of the Mystical Steve entity.
+//! Happy — native Starling/Sunrise port of the Mystical Steve entity.
 
 mod animation;
 mod animation_data;
@@ -15,7 +15,7 @@ use mod_api::{self, ClientHost, Hooks, PayloadId, Registrar, RegistrationContext
 #[derive(Default)]
 struct Happy;
 
-#[mod_api::horizon_mod]
+#[mod_api::sunrise_mod]
 impl Hooks for Happy {
     fn register(&self, r: &mut dyn Registrar, _context: &RegistrationContext) {
         #[cfg(not(target_arch = "wasm32"))]
