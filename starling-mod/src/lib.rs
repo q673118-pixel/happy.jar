@@ -3,9 +3,11 @@
 mod animation;
 mod animation_data;
 mod client_state;
+#[cfg(not(target_arch = "wasm32"))]
 mod crawler_ai;
 mod model;
 mod renderer;
+#[cfg(not(target_arch = "wasm32"))]
 mod server_state;
 
 use mod_api::{self, ClientHost, Hooks, PayloadId, Registrar, RegistrationContext, ServerHost};
@@ -16,6 +18,7 @@ struct Happy;
 #[mod_api::horizon_mod]
 impl Hooks for Happy {
     fn register(&self, r: &mut dyn Registrar, _context: &RegistrationContext) {
+        #[cfg(not(target_arch = "wasm32"))]
         crawler_ai::register(r);
         let mut handlers = r.payload_handlers();
         let mut payloads = handlers.registrar("1");
@@ -51,9 +54,12 @@ impl Hooks for Happy {
         host: &mut dyn ServerHost,
         event: &mut mod_api::EntityTickPostEvent<'_>,
     ) {
-        if server_state::is_happy_kind(&event.kind) {
-            if let Some(entity) = host.entity(event.entity) {
-                server_state::tick(host, entity);
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            if server_state::is_happy_kind(&event.kind) {
+                if let Some(entity) = host.entity(event.entity) {
+                    server_state::tick(host, entity);
+                }
             }
         }
     }
@@ -63,11 +69,14 @@ impl Hooks for Happy {
         host: &mut dyn ServerHost,
         event: &mut mod_api::PlayerStartTrackingEvent<'_>,
     ) {
-        if server_state::is_happy_kind(event.kind) {
-            if let (Some(entity), Some(player)) =
-                (host.entity(event.entity), host.player(event.player))
-            {
-                server_state::send_to_tracking_player(host, entity, player);
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            if server_state::is_happy_kind(event.kind) {
+                if let (Some(entity), Some(player)) =
+                    (host.entity(event.entity), host.player(event.player))
+                {
+                    server_state::send_to_tracking_player(host, entity, player);
+                }
             }
         }
     }
