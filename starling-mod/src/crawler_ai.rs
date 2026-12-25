@@ -74,25 +74,30 @@ fn nearest_visible_player(
     let level = entity.level(host)?;
     let origin = entity.position(host)?;
     let eye = entity.eye_position(host)?;
-    let players = level.online_players(host)?;
-
-    players
-        .into_iter()
-        .filter(|player| player.game_mode(host) == Some(GameMode::Survival))
-        .filter_map(|player| {
+    let mut nearest: Option<(f64, LivingRef, [f64; 3])> = None;
+    let _ = level.visit_online_players(host, &mut |player| {
+        if player.game_mode(host) == Some(GameMode::Survival) {
             let target_entity = player.entity();
-            let position = target_entity.position(host)?;
-            let target_eye = target_entity.eye_position(host)?;
-            let living = host.living(target_entity)?;
-            if living.alive(host) != Some(true)
-                || level.line_of_sight(host, eye, target_eye) != Some(true)
-            {
-                return None;
+            if let (Some(position), Some(target_eye), Some(living)) = (
+                target_entity.position(host),
+                target_entity.eye_position(host),
+                host.living(target_entity),
+            ) {
+                if living.alive(host) == Some(true)
+                    && level.line_of_sight(host, eye, target_eye) == Some(true)
+                {
+                    let distance = distance_squared(origin, position);
+                    if distance <= 160.0 * 160.0
+                        && nearest.as_ref().is_none_or(|current| distance < current.0)
+                    {
+                        nearest = Some((distance, living, position));
+                    }
+                }
             }
-            let distance = distance_squared(origin, position);
-            (distance <= 160.0 * 160.0).then_some((distance, living, position))
-        })
-        .min_by(|a, b| a.0.total_cmp(&b.0))
+        }
+        ControlFlow::Continue(())
+    });
+    nearest
 }
 
 struct SteveControlGoal;
@@ -274,8 +279,8 @@ pub(crate) fn register(r: &mut dyn Registrar) {
             encode: |value, _context| {
                 Ok(Some([("packed".into(), Tag::Long(*value as i64))].into()))
             },
-            decode: |data: &Compound, _context| match data.get_str("packed") {
-                Some(Tag::Long(value)) => Ok(*value as u64),
+            decode: |data: &Compound, _context| match data.get(&"packed".into()) {
+                Some(Tag::Long(value)) => Ok(value as u64),
                 _ => Err(AttachmentError::Decode),
             },
         },
