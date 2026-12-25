@@ -1,23 +1,37 @@
-//! First native renderer pass for Mystical Steve.
-//! Coordinates are Horizon entity-local model texels (16 texels per block).
-//! The original GeckoLib geometry remains the authoritative source for the full
-//! bone hierarchy and will replace this coarse blockout in the next renderer pass.
+//! Native Horizon renderer backed by the converted GeckoLib geometry.
+//!
+//! The geometry is built once and cloned per submission so per-frame pose edits
+//! never mutate shared renderer state.
 
-use mod_api::{
-    BlockEntityDrawContext, CubeFace, EntityRenderState, EntityRenderer,
-};
+use mod_api::{BlockEntityDrawContext, EntityRenderState, EntityRenderer, ModelPart};
+use std::sync::{Arc, OnceLock};
+
+static BASE_MODEL: OnceLock<ModelPart> = OnceLock::new();
 
 struct MysticalSteveRenderer;
 
-impl MysticalSteveRenderer {
-    fn box_part(
-        draw: &mut dyn BlockEntityDrawContext,
-        from: [f32; 3],
-        to: [f32; 3],
-        uv: [f32; 4],
-    ) {
-        let face = Some(CubeFace::new("happy:entity/mystical_steve").with_uv(uv));
-        let _ = draw.cube(from, to, [face; 6], 0xFFFFFF);
+fn set_visible(root: &mut ModelPart, names: &[&str], visible: bool) {
+    for name in names {
+        if let Some(part) = crate::model::find_part_mut(root, name) {
+            part.visible = visible;
+        }
+    }
+}
+
+fn animate_steve(model: &mut ModelPart, state: &mod_api::LivingRenderState) {
+    let phase = state.walk_animation_pos * 0.6662;
+    let swing = phase.cos() * 1.4 * state.walk_animation_speed;
+    if let Some(part) = crate::model::find_part_mut(model, "right_arm") {
+        part.x_rot = swing;
+    }
+    if let Some(part) = crate::model::find_part_mut(model, "left_arm") {
+        part.x_rot = -swing;
+    }
+    if let Some(part) = crate::model::find_part_mut(model, "right_leg") {
+        part.x_rot = -swing;
+    }
+    if let Some(part) = crate::model::find_part_mut(model, "left_leg") {
+        part.x_rot = swing;
     }
 }
 
@@ -27,24 +41,43 @@ impl EntityRenderer for MysticalSteveRenderer {
         entity: &EntityRenderState,
         draw: &mut dyn BlockEntityDrawContext,
     ) -> Result<(), String> {
-        let body_yaw = entity.living.map_or(entity.yaw, |living| living.body_rot);
-        draw.rotate_about([0.0, 1.0, 0.0], -body_yaw, [0.0; 3]);
+        let mut model = BASE_MODEL.get_or_init(crate::model::create_model).clone();
 
-        // A 16×36 pixel humanoid blockout. UV rectangles are read from the
-        // matching regions of the 128×128 source texture.
-        Self::box_part(draw, [-4.0, 28.0, -2.0], [4.0, 48.0, 2.0], [16.0, 16.0, 24.0, 36.0]);
-        Self::box_part(draw, [-4.0, 48.0, -4.0], [4.0, 56.0, 4.0], [8.0, 8.0, 16.0, 16.0]);
-        Self::box_part(draw, [-8.0, 28.0, -2.0], [-4.0, 48.0, 2.0], [40.0, 16.0, 44.0, 36.0]);
-        Self::box_part(draw, [4.0, 28.0, -2.0], [8.0, 48.0, 2.0], [40.0, 16.0, 44.0, 36.0]);
-        Self::box_part(draw, [-4.0, 0.0, -2.0], [0.0, 28.0, 2.0], [0.0, 16.0, 4.0, 44.0]);
-        Self::box_part(draw, [0.0, 0.0, -2.0], [4.0, 28.0, 2.0], [0.0, 16.0, 4.0, 44.0]);
+        // This pass renders the Steve pose. The crawler's separate limb visibility
+        // and animation state is wired in after server-side state synchronization.
+        set_visible(
+            &mut model,
+            &[
+                "neck_core",
+                "front_left_seg1", "front_left_seg2", "front_left_seg3", "front_left_tip",
+                "front_right_seg1", "front_right_seg2", "front_right_seg3", "front_right_tip",
+                "back_left_seg1", "back_left_seg2", "back_left_seg3", "back_left_tip",
+                "back_right_seg1", "back_right_seg2", "back_right_seg3", "back_right_tip",
+                "spine_1", "spine_2", "spine_3", "spine_4", "spine_5", "spine_6", "spine_7",
+                "eyes_rolled", "eyes_dead",
+            ],
+            false,
+        );
 
+        if let Some(living) = entity.living {
+            animate_steve(&mut model, &living);
+            draw.rotate_about([0.0, 1.0, 0.0], -living.body_rot, [0.0; 3]);
+        } else {
+            draw.rotate_about([0.0, 1.0, 0.0], -entity.yaw, [0.0; 3]);
+        }
+
+        // Horizon model parts use the same coordinate convention as vanilla's
+        // living model: +Y down, front toward -Z, feet 24 texels below the origin.
+        draw.scale([1.0, -1.0, -1.0]);
+        draw.translate([0.0, -1.501, 0.0]);
+        if !draw.model_part(&model, "happy:entity/mystical_steve", 0xFFFFFF) {
+            return Err("missing sprite happy:entity/mystical_steve".into());
+        }
         Ok(())
     }
 }
 
 pub(crate) fn register(event: &mut mod_api::RegisterEntityRenderersEvent<'_>) {
-    use std::sync::Arc;
     event.renderers.register(
         "happy:mystical_steve".into(),
         Arc::new(MysticalSteveRenderer),
