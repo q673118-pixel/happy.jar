@@ -3,7 +3,7 @@
 //! The Java/Fabric implementation remains in the repository as the behavior reference.
 //! Port code is added only against the pinned Horizon 26.3 SDK.
 
-mod animation;
+pub mod animation;
 mod crawler_ai;
 
 use mod_api::{self, Hooks, Registrar, RegistrationContext};
