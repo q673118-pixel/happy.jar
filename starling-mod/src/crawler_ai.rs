@@ -1,7 +1,7 @@
 //! Native entity part and chase goal for the custom Mystical Steve mob.
 
 use mod_api::{
-    self, EntityPart, Goal, GoalContext, GoalFlags, GoalRegistrar, Host, Registrar,
+    self, EntityPart, Goal, GoalContext, GoalFlags, GoalRegistrar, Registrar,
 };
 
 struct CrawlerPart;
