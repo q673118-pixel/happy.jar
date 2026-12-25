@@ -8,7 +8,7 @@ package dev.q673118.stevecrawler.entity;
 public final class SteveAnim {
     public enum State {
         POSE_STEVE("pose_steve", true, 20, false),
-        STEVE_IDLE("idle_steve_new", true, 0, false),
+        STEVE_IDLE("idle_steve", true, 0, false),
         STEVE_START("steve_walk_start", false, 6, false),
         STEVE_WALK("walk_steve", true, 0, false),
         STEVE_STOP("steve_walk_stop", false, 12, false),
