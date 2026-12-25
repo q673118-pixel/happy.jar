@@ -5,6 +5,7 @@
 
 pub mod animation;
 mod crawler_ai;
+mod renderer;
 
 use mod_api::{self, Hooks, Registrar, RegistrationContext};
 
@@ -15,5 +16,13 @@ struct Happy;
 impl Hooks for Happy {
     fn register(&self, r: &mut dyn Registrar, _context: &RegistrationContext) {
         crawler_ai::register(r);
+    }
+
+    fn register_entity_renderers(
+        &self,
+        _context: &RegistrationContext,
+        event: &mut mod_api::RegisterEntityRenderersEvent<'_>,
+    ) {
+        renderer::register(event);
     }
 }
