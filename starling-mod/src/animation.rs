@@ -53,6 +53,9 @@ impl Clip {
     }
 
     pub const fn name(self, second_variant: bool) -> &'static str {
+        if self == Self::Transform && second_variant {
+            return "transform_2";
+        }
         let base = match self {
             Self::PoseSteve => "pose_steve",
             Self::SteveIdle => "idle_steve",
@@ -110,6 +113,7 @@ pub struct AnimationFrame {
     pub blend_ticks: u8,
     pub state_id: u8,
     pub locks_movement: bool,
+    pub elapsed_ticks: u16,
 }
 
 #[derive(Debug, Clone)]
@@ -257,6 +261,7 @@ impl AnimationMachine {
             blend_ticks: self.blend,
             state_id: self.state.id(),
             locks_movement,
+            elapsed_ticks: self.ticks,
         }
     }
 
@@ -278,6 +283,7 @@ impl AnimationMachine {
             blend_ticks: if state == Clip::Transform { 0 } else { 2 },
             state_id: state.id(),
             locks_movement,
+            elapsed_ticks: 0,
         }
     }
 
@@ -312,7 +318,7 @@ mod tests {
         let frame = AnimationMachine::frame_for_state(Clip::CrawlerIdle.id(), true);
         assert_eq!(frame.name, "idle_crawler_2");
         let transform = AnimationMachine::default().tick(0.0, 0.0, Some(0), true, 20.0);
-        assert_eq!(transform.name, "transform");
+        assert_eq!(transform.name, "transform_2");
     }
 
     #[test]
