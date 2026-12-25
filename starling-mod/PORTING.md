@@ -20,9 +20,11 @@ latest working implementation from branch `animation-rework-25`.
 ## Model and animation conversion
 
 The generated `src/model.rs` contains Horizon `ModelPart` polygons converted from the preserved
-GeckoLib geometry, including individual face UVs and the complete parent/child bone tree. The first
-renderer pass draws the Steve pose and applies a basic walk swing from `LivingRenderState`; crawler
-bone switching and clip-driven transforms are still pending.
+GeckoLib geometry, including individual face UVs and the complete parent/child bone tree. All 25
+source clips are packed in `src/animation_data.bin`; `src/animation_data.rs` decodes them once and
+linearly interpolates their position, rotation and scale tracks. The renderer currently drives the
+Steve idle/start/walk/stop clips. Crawler-mode selection and transformation playback still need the
+server-to-client state bridge.
 
 The copied GeckoLib `.geo.json` and `.animation.json` files are preserved under
 `assets/happy/reference/geckolib/` for conversion. They are not directly executable by
