@@ -161,6 +161,19 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
     public void tick() {
         super.tick();
 
+        if (this.isDeadOrDying()) {
+            if (!this.level().isClientSide()
+                    && this.entityData.get(DATA_ANIMATION_STATE) != SteveAnim.State.DEATH.ordinal()) {
+                this.entityData.set(DATA_ANIMATION_STATE, SteveAnim.State.DEATH.ordinal());
+                setNoAi(true);
+                getNavigation().stop();
+                setDeltaMovement(Vec3.ZERO);
+            }
+            this.animationFrame = SteveAnim.frameForState(
+                    SteveAnim.State.DEATH.ordinal(), getVariant() == 1);
+            return;
+        }
+
         if (this.level().isClientSide()) {
             // The server owns transition timing; clients only render its synchronized state.
             this.animationFrame = SteveAnim.frameForState(
@@ -273,6 +286,12 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
         if (!player.isAlive() || player.isCreative() || player.isSpectator()) return false;
         return !(player instanceof ServerPlayer serverPlayer)
                 || serverPlayer.gameMode.getGameModeForPlayer() == GameType.SURVIVAL;
+    }
+
+    @Override
+    protected void tickDeath() {
+        // Keep the corpse in the world. GeckoLib plays death_crawler / death_crawler_2
+        // and holds its final pose instead of vanilla removing the entity after 20 ticks.
     }
 
     @Override
