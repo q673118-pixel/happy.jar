@@ -22,7 +22,8 @@ public final class SteveAnim {
         WALK_TO_RUN("walk_to_run", false, 6, true),
         RUN("run_crawler", true, 0, true),
         RUN_TO_WALK("run_to_walk", false, 8, true),
-        RUN_STOP("run_stop", false, 16, true);
+        RUN_STOP("run_stop", false, 16, true),
+        DEATH("death_crawler", false, 0, true);
 
         private final String animation;
         private final boolean loop;
