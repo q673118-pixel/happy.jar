@@ -52,12 +52,14 @@ impl Hooks for Happy {
     fn entity_tick_post(
         &self,
         host: &mut dyn ServerHost,
-        event: &mut mod_api::EntityTickPostEvent<'_>,
+        _dimension: &str,
+        entity_id: u32,
+        kind: &str,
     ) {
         #[cfg(not(target_arch = "wasm32"))]
         {
-            if server_state::is_happy_kind(event.kind)
-                && let Some(entity) = host.entity(event.entity)
+            if server_state::is_happy_kind(kind)
+                && let Some(entity) = host.entity(entity_id)
             {
                 server_state::tick(host, entity);
             }
