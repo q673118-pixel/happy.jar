@@ -2,7 +2,7 @@
 
 use crate::{client_state::VisualState, crawler_ai::CrawlerPart};
 use mod_api::{
-    EntityPartState, EntityRef, Host, PayloadBytes, PayloadId, PlayerRef, ServerHost,
+    EntityPartState, EntityRef, GameMode, Host, PayloadBytes, PayloadId, PlayerRef, ServerHost,
 };
 
 const WATCH_RANGE_SQUARED: f64 = 160.0 * 160.0;
@@ -57,21 +57,19 @@ fn distance_squared(a: [f64; 3], b: [f64; 3]) -> f64 {
 fn nearest_visible_player_distance(host: &dyn Host, entity: EntityRef) -> Option<f64> {
     let level = entity.level(host)?;
     let origin = entity.position(host)?;
-    let mob_living = host.living(entity)?;
+    let eye = entity.eye_position(host)?;
     let players = level.online_players(host)?;
 
     players
         .into_iter()
-        .filter(|player| {
-            player.is_spectator(host) != Some(true)
-                && player.is_creative(host) != Some(true)
-        })
+        .filter(|player| player.game_mode(host) == Some(GameMode::Survival))
         .filter_map(|player| {
             let target = player.entity();
             let position = target.position(host)?;
+            let target_eye = target.eye_position(host)?;
             let living = host.living(target)?;
             if living.alive(host) != Some(true)
-                || mob_living.has_line_of_sight(host, target) != Some(true)
+                || level.line_of_sight(host, eye, target_eye) != Some(true)
             {
                 return None;
             }
