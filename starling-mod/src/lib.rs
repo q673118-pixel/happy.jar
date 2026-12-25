@@ -3,10 +3,17 @@
 //! The Java/Fabric implementation remains in the repository as the behavior reference.
 //! Port code is added only against the pinned Horizon 26.3 SDK.
 
-use mod_api::{self, Hooks};
+mod animation;
+mod crawler_ai;
+
+use mod_api::{self, Hooks, Registrar, RegistrationContext};
 
 #[derive(Default)]
 struct Happy;
 
 #[mod_api::horizon_mod]
-impl Hooks for Happy {}
+impl Hooks for Happy {
+    fn register(&self, r: &mut dyn Registrar, _context: &RegistrationContext) {
+        crawler_ai::register(r);
+    }
+}
