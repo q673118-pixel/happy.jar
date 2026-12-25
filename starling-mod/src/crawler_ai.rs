@@ -1,7 +1,7 @@
 //! Native entity part and chase goal for the custom Mystical Steve mob.
 
 use mod_api::{
-    self, EntityPart, Goal, GoalContext, GoalFlags, GoalRegistrar, Hooks, Registrar,
+    self, EntityPart, Goal, GoalContext, GoalFlags, GoalRegistrar, Host, Hooks, Registrar,
     RegistrationContext,
 };
 
@@ -25,13 +25,13 @@ struct CrawlerHuntGoal {
 impl CrawlerHuntGoal {
     fn target_position(cx: &GoalContext<'_>) -> Option<[f64; 3]> {
         let host = cx.host();
-        let target = cx.mob().target(host)?;
-        target.entity().position(host)
+        let target = host.mob_target(cx.mob())?;
+        host.entity_position(target.entity())
     }
 
     fn mob_position(cx: &GoalContext<'_>) -> Option<[f64; 3]> {
         let host = cx.host();
-        cx.mob().entity().position(host)
+        host.entity_position(cx.mob().entity())
     }
 
     fn distance_squared(a: [f64; 3], b: [f64; 3]) -> f64 {
