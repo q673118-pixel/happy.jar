@@ -53,6 +53,10 @@ java {
     withSourcesJar()
 }
 
+tasks.named("remapJar") {
+    archiveFileName = "happy_${project.version}.jar"
+}
+
 jar {
     from("LICENSE") {
         rename { "${it}_${licenseArchiveName}" }

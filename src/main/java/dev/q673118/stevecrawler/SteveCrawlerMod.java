@@ -8,12 +8,12 @@ import org.slf4j.LoggerFactory;
 
 public final class SteveCrawlerMod implements ModInitializer {
     public static final String MOD_ID = "stevecrawler";
-    public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
+    public static final Logger LOGGER = LoggerFactory.getLogger("Happy");
 
     @Override
     public void onInitialize() {
         ModEntities.initialize();
         ModItems.initialize();
-        LOGGER.info("SteveCrawler initialized.");
+        LOGGER.info("Happy initialized.");
     }
 }
