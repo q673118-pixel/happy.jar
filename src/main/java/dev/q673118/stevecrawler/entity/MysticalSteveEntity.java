@@ -287,7 +287,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
     private void setMode(int mode) { this.entityData.set(DATA_MODE, mode); }
 
     /**
-     * Vanilla LivingEntity.hasExtendedLineOfSight(Entity) stops its ray test at 128 blocks.
+     * Vanilla LivingEntity.hasLineOfSight(Entity) stops its ray test at 128 blocks.
      * Happy's detection radius is 160 blocks, so perform the same block ray test
      * directly to keep the configured detection range effective.
      */
