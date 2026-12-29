@@ -287,7 +287,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
     private void setMode(int mode) { this.entityData.set(DATA_MODE, mode); }
 
     /**
-     * Vanilla LivingEntity.hasLineOfSight(Entity) stops its ray test at 128 blocks.
+     * Vanilla LivingEntity.hasExtendedLineOfSight(Entity) stops its ray test at 128 blocks.
      * Happy's detection radius is 160 blocks, so perform the same block ray test
      * directly to keep the configured detection range effective.
      */
@@ -347,7 +347,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
             target = level().getEntitiesOfClass(Player.class, getBoundingBox().inflate(DETECTION_RANGE),
                             player -> isSurvivalPlayer(player)
                                     && distanceToSqr(player) <= DETECTION_RANGE * DETECTION_RANGE
-                                    && hasLineOfSight(player))
+                                    && hasExtendedLineOfSight(player))
                     .stream().min(Comparator.comparingDouble(MysticalSteveEntity.this::distanceToSqr))
                     .orElse(null);
             return target != null;
@@ -371,7 +371,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
         public void tick() {
             if (target == null) return;
             getNavigation().stop();
-            if (hasLineOfSight(target)) {
+            if (hasExtendedLineOfSight(target)) {
                 lostSightTicks = 0;
                 getLookControl().setLookAt(target, 30.0F, 30.0F);
                 if (distanceToSqr(target) <= 100.0D) beginTransformation();
@@ -415,7 +415,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
                             getBoundingBox().inflate(DETECTION_RANGE),
                             player -> isSurvivalPlayer(player)
                                     && distanceToSqr(player) <= DETECTION_RANGE * DETECTION_RANGE
-                                    && hasLineOfSight(player))
+                                    && hasExtendedLineOfSight(player))
                     .stream()
                     .min(Comparator.comparingDouble(MysticalSteveEntity.this::distanceToSqr))
                     .orElse(null);
@@ -454,7 +454,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
             faceTarget(target);
             getLookControl().setLookAt(target, 360.0F, 360.0F);
 
-            boolean visible = hasLineOfSight(target);
+            boolean visible = hasExtendedLineOfSight(target);
             if (visible) {
                 lostSightTicks = 0;
                 lastKnownPosition = target.position();
@@ -523,7 +523,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
         private void updateHuntPath(boolean force) {
             if (target == null) return;
 
-            Vec3 destination = hasLineOfSight(target) ? target.position() : lastKnownPosition;
+            Vec3 destination = hasExtendedLineOfSight(target) ? target.position() : lastKnownPosition;
             if (destination == null) return;
 
             boolean destinationMoved = lastPathTarget == null
@@ -533,7 +533,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
             // Once the crawler reaches the last position where it saw the player,
             // do not keep issuing an identical path every cooldown. Hold that point
             // while the sight-loss timer runs; a newly visible target will refresh it.
-            boolean reachedLastKnownPosition = !hasLineOfSight(target)
+            boolean reachedLastKnownPosition = !hasExtendedLineOfSight(target)
                     && pathFinished
                     && lastPathTarget != null
                     && lastPathTarget.distanceToSqr(destination) < 0.25D;
@@ -542,7 +542,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
             if (!force && repathCooldown > 0) return;
             if (!force && !pathFinished && !destinationMoved) return;
 
-            if (hasLineOfSight(target)) {
+            if (hasExtendedLineOfSight(target)) {
                 getNavigation().moveTo(target, 1.45D);
                 lastPathTarget = target.position();
             } else if (lastKnownPosition != null && (force || pathFinished || destinationMoved)) {
