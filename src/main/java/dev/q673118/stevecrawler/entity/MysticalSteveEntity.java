@@ -137,7 +137,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
             if (this.transformationTicks <= 0) {
                 this.setMode(CRAWLER);
             } else {
-                this.transformationTicks = variant == 1 ? 216 : 148;
+                this.transformationTicks = variant == 1 ? 236 : 208;
                 this.entityData.set(DATA_TRANSFORM_START, this.level().getGameTime());
             }
         }
@@ -254,7 +254,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
         this.entityData.set(DATA_VARIANT, variant);
         this.entityData.set(DATA_TRANSFORM_START, this.level().getGameTime());
         this.entityData.set(DATA_MODE, TRANSFORMING);
-        this.transformationTicks = variant == 0 ? 148 : 216;
+        this.transformationTicks = variant == 0 ? 208 : 236;
         getNavigation().stop();
         setDeltaMovement(0.0D, 0.0D, 0.0D);
     }
