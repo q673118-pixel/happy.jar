@@ -51,6 +51,8 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
             SynchedEntityData.defineId(MysticalSteveEntity.class, EntityDataSerializers.LONG);
     private static final EntityDataAccessor<Integer> DATA_ANIMATION_STATE =
             SynchedEntityData.defineId(MysticalSteveEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Long> DATA_DEATH_START =
+            SynchedEntityData.defineId(MysticalSteveEntity.class, EntityDataSerializers.LONG);
 
     private final AnimatableInstanceCache geoCache = GeckoLibUtil.createInstanceCache(this);
     private final SteveAnim animationState = new SteveAnim();
@@ -90,6 +92,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
         builder.define(DATA_VARIANT, 0);
         builder.define(DATA_TRANSFORM_START, -1L);
         builder.define(DATA_ANIMATION_STATE, SteveAnim.State.STEVE_IDLE.ordinal());
+        builder.define(DATA_DEATH_START, -1L);
     }
 
     @Override
@@ -98,6 +101,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
         output.putInt("SteveCrawlerMode", getMode());
         output.putInt("SteveCrawlerVariant", getVariant());
         output.putLong("SteveCrawlerTransformStart", this.entityData.get(DATA_TRANSFORM_START));
+        output.putLong("SteveCrawlerDeathStart", this.entityData.get(DATA_DEATH_START));
         output.putInt("SteveCrawlerTransformRemaining", this.transformationTicks);
         output.putFloat("SteveCrawlerLockedYaw", this.lockedYaw);
         output.putFloat("SteveCrawlerLockedPitch", this.lockedPitch);
@@ -123,6 +127,15 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
         this.entityData.set(DATA_VARIANT, variant);
         this.entityData.set(DATA_TRANSFORM_START,
                 input.getLongOr("SteveCrawlerTransformStart", -1L));
+        long deathStart = input.getLongOr("SteveCrawlerDeathStart", -1L);
+        if (this.isDeadOrDying()) {
+            this.entityData.set(DATA_ANIMATION_STATE, SteveAnim.State.DEATH.ordinal());
+            this.entityData.set(DATA_DEATH_START,
+                    deathStart >= 0L ? deathStart : this.level().getGameTime());
+            setNoAi(true);
+        } else {
+            this.entityData.set(DATA_DEATH_START, -1L);
+        }
         this.transformationTicks = Math.max(0,
                 input.getIntOr("SteveCrawlerTransformRemaining", 0));
         this.lockedYaw = input.getFloatOr("SteveCrawlerLockedYaw", getYRot());
@@ -137,7 +150,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
             if (this.transformationTicks <= 0) {
                 this.setMode(CRAWLER);
             } else {
-                this.transformationTicks = variant == 1 ? 236 : 208;
+                this.transformationTicks = variant == 1 ? 216 : 148;
                 this.entityData.set(DATA_TRANSFORM_START, this.level().getGameTime());
             }
         }
@@ -169,6 +182,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
             if (!this.level().isClientSide()
                     && this.entityData.get(DATA_ANIMATION_STATE) != SteveAnim.State.DEATH.ordinal()) {
                 this.entityData.set(DATA_ANIMATION_STATE, SteveAnim.State.DEATH.ordinal());
+                this.entityData.set(DATA_DEATH_START, this.level().getGameTime());
                 setNoAi(true);
                 getNavigation().stop();
                 setDeltaMovement(Vec3.ZERO);
@@ -323,9 +337,22 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
                 this.entityData.get(DATA_ANIMATION_STATE), getVariant() == 1);
         state.controller().setTransitionTicks(frame.blend());
         RawAnimation animation = RawAnimation.begin();
-        return state.setAndContinue(frame.loop()
+        PlayState result = state.setAndContinue(frame.loop()
                 ? animation.thenLoop(frame.name())
                 : animation.thenPlayAndHold(frame.name()));
+
+        // Resume a corpse animation at its absolute server-synchronized age
+        // if GeckoLib rebuilds the controller after the entity was out of view.
+        if (frame.stateId() == SteveAnim.State.DEATH.ordinal()) {
+            long deathStart = this.entityData.get(DATA_DEATH_START);
+            if (deathStart >= 0L) {
+                double elapsedSeconds = Math.max(0L,
+                        this.level().getGameTime() - deathStart) / 20.0D;
+                state.controller().setAnimationTime(elapsedSeconds);
+            }
+        }
+
+        return result;
     }
 
     @Override
