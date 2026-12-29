@@ -18,8 +18,10 @@ import net.minecraft.world.entity.ai.goal.RandomStrollGoal;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.util.Mth;
 import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
@@ -68,6 +70,8 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
         super(type, level);
         // The crawler is extremely durable, but must remain killable in Survival.
         this.setInvulnerable(false);
+        // This entity must not be removed by vanilla distance-based despawning.
+        this.setPersistenceRequired();
     }
 
     public static AttributeSupplier.Builder createAttributes() {
@@ -281,6 +285,21 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
     private int getMode() { return this.entityData.get(DATA_MODE); }
     private int getVariant() { return this.entityData.get(DATA_VARIANT); }
     private void setMode(int mode) { this.entityData.set(DATA_MODE, mode); }
+
+    /**
+     * Vanilla LivingEntity.hasLineOfSight(Entity) stops its ray test at 128 blocks.
+     * Happy's detection radius is 160 blocks, so perform the same block ray test
+     * directly to keep the configured detection range effective.
+     */
+    private boolean hasExtendedLineOfSight(Player target) {
+        return this.level().clip(new ClipContext(
+                this.getEyePosition(),
+                target.getEyePosition(),
+                ClipContext.Block.COLLIDER,
+                ClipContext.Fluid.NONE,
+                this
+        )).getType() == HitResult.Type.MISS;
+    }
 
     private boolean isSurvivalPlayer(Player player) {
         if (!player.isAlive() || player.isCreative() || player.isSpectator()) return false;
