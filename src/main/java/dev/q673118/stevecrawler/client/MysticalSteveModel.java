@@ -17,8 +17,10 @@ public final class MysticalSteveModel extends GeoModel<MysticalSteveEntity> {
             Identifier.fromNamespaceAndPath(SteveCrawlerMod.MOD_ID, "entity/mystical_steve");
     private static final Identifier DEATH_ANIMATIONS =
             Identifier.fromNamespaceAndPath(SteveCrawlerMod.MOD_ID, "entity/mystical_steve_death");
-    private static final Identifier TEXTURE =
+    private static final Identifier NORMAL_TEXTURE =
             Identifier.fromNamespaceAndPath(SteveCrawlerMod.MOD_ID, "textures/entity/mystical_steve.png");
+    private static final Identifier DEATH_TEXTURE =
+            Identifier.fromNamespaceAndPath(SteveCrawlerMod.MOD_ID, "textures/entity/mystical_steve_death.png");
 
     @Override
     public Identifier getModelResource(GeoRenderState renderState) {
@@ -28,7 +30,8 @@ public final class MysticalSteveModel extends GeoModel<MysticalSteveEntity> {
 
     @Override
     public Identifier getTextureResource(GeoRenderState renderState) {
-        return TEXTURE;
+        return renderState.getOrDefaultGeckolibData(DataTickets.IS_DEAD_OR_DYING, false)
+                ? DEATH_TEXTURE : NORMAL_TEXTURE;
     }
 
     @Override
