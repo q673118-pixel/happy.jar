@@ -13,16 +13,14 @@ public final class SteveAnim {
         STEVE_WALK("walk_steve", true, 0, false),
         STEVE_STOP("steve_walk_stop", false, 12, false),
 
-        TRANSFORM("transform", false, 148, true),
+        TRANSFORM("transform", false, 208, true),
         IDLE("idle_crawler", true, 0, true),
-        WALK_START("walk_start", false, 8, true),
         WALK("walk_crawler", true, 0, true),
-        WALK_STOP("walk_stop", false, 12, true),
         RUN_START("run_start", false, 8, true),
         WALK_TO_RUN("walk_to_run", false, 6, true),
         RUN("run_crawler", true, 0, true),
         RUN_TO_WALK("run_to_walk", false, 8, true),
-        RUN_STOP("run_stop", false, 16, true),
+        RUN_STOP("run_stop", false, 10, true),
         DEATH("death_crawler", false, 0, true);
 
         private final String animation;
@@ -42,7 +40,7 @@ public final class SteveAnim {
         }
 
         int durationTicks(boolean secondVariant) {
-            return this == TRANSFORM && secondVariant ? 216 : durationTicks;
+            return this == TRANSFORM && secondVariant ? 236 : durationTicks;
         }
 
         boolean isTransition() {
@@ -115,12 +113,12 @@ public final class SteveAnim {
                     } else if (running) {
                         next = State.RUN_START;
                     } else {
-                        next = State.WALK_START;
+                        next = State.WALK;
                     }
                 }
             }
             case WALK -> {
-                if (!moving && stationaryTicks >= 4) next = State.WALK_STOP;
+                if (!moving && stationaryTicks >= 4) next = State.IDLE;
                 else if (moving && running) next = State.WALK_TO_RUN;
             }
             case RUN -> {
@@ -139,8 +137,7 @@ public final class SteveAnim {
         return switch (completed) {
             case STEVE_START -> State.STEVE_WALK;
             case STEVE_STOP -> State.STEVE_IDLE;
-            case WALK_START -> State.WALK;
-            case WALK_STOP, RUN_STOP -> State.IDLE;
+            case RUN_STOP -> State.IDLE;
             case RUN_START, WALK_TO_RUN -> State.RUN;
             case RUN_TO_WALK -> State.WALK;
             default -> completed;
@@ -150,7 +147,7 @@ public final class SteveAnim {
     private boolean isStationaryState() {
         return state == State.POSE_STEVE || state == State.STEVE_IDLE
                 || state == State.STEVE_STOP || state == State.IDLE
-                || state == State.WALK_STOP || state == State.RUN_STOP;
+                || state == State.RUN_STOP;
     }
 
     private boolean isRunState() {
@@ -170,8 +167,7 @@ public final class SteveAnim {
             pendingState = switch (next) {
                 case STEVE_START -> State.STEVE_WALK;
                 case STEVE_STOP -> State.STEVE_IDLE;
-                case WALK_START -> State.WALK;
-                case WALK_STOP, RUN_STOP -> State.IDLE;
+            case RUN_STOP -> State.IDLE;
                 case RUN_START, WALK_TO_RUN -> State.RUN;
                 case RUN_TO_WALK -> State.WALK;
                 default -> null;
@@ -183,7 +179,7 @@ public final class SteveAnim {
 
     private Frame frame() {
         boolean locksMovement = switch (state) {
-            case TRANSFORM, WALK_START, WALK_STOP, RUN_STOP -> true;
+            case TRANSFORM, RUN_STOP -> true;
             case RUN_START -> lockRunStart;
             default -> false;
         };
@@ -196,7 +192,7 @@ public final class SteveAnim {
         State state = stateId >= 0 && stateId < values.length
                 ? values[stateId] : State.STEVE_IDLE;
         boolean lock = switch (state) {
-            case TRANSFORM, WALK_START, WALK_STOP, RUN_STOP -> true;
+            case TRANSFORM, RUN_STOP -> true;
             case RUN_START -> true;
             default -> false;
         };
@@ -208,9 +204,9 @@ public final class SteveAnim {
         return switch (to) {
             case TRANSFORM -> 0;
             case RUN, RUN_START, WALK_TO_RUN -> 1;
-            case STEVE_STOP, WALK_STOP, RUN_STOP -> 2;
+            case STEVE_STOP, RUN_STOP -> 2;
             case STEVE_IDLE, IDLE -> from == State.TRANSFORM ? 0 : 2;
-            case STEVE_WALK, WALK, WALK_START -> 2;
+            case STEVE_WALK, WALK -> 2;
             default -> 1;
         };
     }
