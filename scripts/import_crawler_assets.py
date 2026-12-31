@@ -34,7 +34,7 @@ def main() -> None:
         clips = animation.get("animations")
         if not isinstance(geometries, list) or not geometries or not isinstance(clips, dict) or not clips:
             raise SystemExit("Committed runtime geometry or animation JSON is invalid")
-        if not texture.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+        if not texture.startswith(b"\x89PNG\r\n\x1a\n"):
             raise SystemExit("Committed runtime texture is not a valid PNG")
         bones = {bone["name"] for model in geometries for bone in model.get("bones", []) if isinstance(bone.get("name"), str)}
         unknown = {(clip_name, bone_name) for clip_name, clip in clips.items()
