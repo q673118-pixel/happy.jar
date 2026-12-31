@@ -21,8 +21,29 @@ OBSOLETE_ROOT_FILES = (
 )
 
 def main() -> None:
+    # The first successful import removes the source ZIP. Later workflow runs
+    # must validate the committed runtime assets instead of failing on its absence.
     if not ARCHIVE.is_file():
-        raise SystemExit(f"Required source archive is missing: {ARCHIVE.name}")
+        missing = [str(path.relative_to(ROOT)) for path in TARGETS.values() if not path.is_file()]
+        if missing:
+            raise SystemExit("Source archive is absent and imported runtime assets are incomplete: " + ", ".join(missing))
+        geometry = json.loads(TARGETS["stevecrawler.geo.json"].read_text(encoding="utf-8"))
+        animation = json.loads(TARGETS["stevecrawler_heavy_no_jerks.json"].read_text(encoding="utf-8"))
+        texture = TARGETS["stevecrawler.png"].read_bytes()
+        geometries = geometry.get("minecraft:geometry")
+        clips = animation.get("animations")
+        if not isinstance(geometries, list) or not geometries or not isinstance(clips, dict) or not clips:
+            raise SystemExit("Committed runtime geometry or animation JSON is invalid")
+        if not texture.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+            raise SystemExit("Committed runtime texture is not a valid PNG")
+        bones = {bone["name"] for model in geometries for bone in model.get("bones", []) if isinstance(bone.get("name"), str)}
+        unknown = {(clip_name, bone_name) for clip_name, clip in clips.items()
+                   for bone_name in clip.get("bones", {}) if bone_name not in bones}
+        if unknown:
+            sample = ", ".join(f"{clip}:{bone}" for clip, bone in sorted(unknown)[:12])
+            raise SystemExit(f"Committed animations reference missing geometry bones: {sample}")
+        print(f"Validated committed assets: {len(clips)} clips, {len(bones)} bones; source archive was already consumed.")
+        return
     extracted: dict[str, bytes] = {}
     with zipfile.ZipFile(ARCHIVE) as archive:
         for required in TARGETS:
