@@ -18052,8 +18052,16 @@
               1
             ]
           }
+        },
+        "root": {
+          "rotation": [
+            0,
+            0,
+            "-90 * math.min(1, math.sqrt(math.max(0, (query.death_ticks + query.frame_alpha - 1) * 0.08)))"
+          ]
         }
-      }
+      },
+      "override_previous_animation": true
     },
     "death_crawler_2": {
       "loop": "hold_on_last_frame",
@@ -34082,8 +34090,16 @@
               1
             ]
           }
+        },
+        "root": {
+          "rotation": [
+            0,
+            0,
+            "-90 * math.min(1, math.sqrt(math.max(0, (query.death_ticks + query.frame_alpha - 1) * 0.08)))"
+          ]
         }
-      }
+      },
+      "override_previous_animation": true
     }
   }
 }
