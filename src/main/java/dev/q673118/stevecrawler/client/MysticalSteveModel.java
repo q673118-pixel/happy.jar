@@ -25,10 +25,6 @@ public final class MysticalSteveModel extends GeoModel<MysticalSteveEntity> {
             Identifier.fromNamespaceAndPath(SteveCrawlerMod.MOD_ID, "entity/mystical_steve_death");
     private static final Identifier ANIMATIONS =
             Identifier.fromNamespaceAndPath(SteveCrawlerMod.MOD_ID, "entity/mystical_steve");
-    private static final Identifier DEATH_ANIMATIONS =
-            Identifier.fromNamespaceAndPath(SteveCrawlerMod.MOD_ID, "entity/mystical_steve_death");
-    private static final Identifier NORMAL_TEXTURE =
-            Identifier.fromNamespaceAndPath(SteveCrawlerMod.MOD_ID, "textures/entity/mystical_steve.png");
     private static final Identifier DEATH_TEXTURE =
             Identifier.fromNamespaceAndPath(SteveCrawlerMod.MOD_ID, "textures/entity/mystical_steve_death.png");
 
@@ -39,13 +35,12 @@ public final class MysticalSteveModel extends GeoModel<MysticalSteveEntity> {
 
     @Override
     public Identifier getTextureResource(GeoRenderState renderState) {
-        return isDeathModel(renderState) ? DEATH_TEXTURE : NORMAL_TEXTURE;
+        return DEATH_TEXTURE;
     }
 
     @Override
     public Identifier getAnimationResource(MysticalSteveEntity animatable) {
-        return animatable.isDeathSequenceActive() || animatable.isDeadOrDying()
-                ? DEATH_ANIMATIONS : ANIMATIONS;
+        return ANIMATIONS;
     }
 
     private static boolean isDeathModel(GeoRenderState renderState) {
