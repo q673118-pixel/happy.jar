@@ -2,7 +2,7 @@ name: Happy — Fabric build
 
 on:
   push:
-    branches: [main, animation-rework-25, animation-rework-26-model-split]
+    branches: [main, animation-rework-25, animation-rework-26-model-split, death-sequence-corpse]
   pull_request:
     branches: [main]
   workflow_dispatch:
