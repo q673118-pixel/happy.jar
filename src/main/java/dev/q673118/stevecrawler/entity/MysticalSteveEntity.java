@@ -5,6 +5,7 @@ import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
@@ -128,10 +129,14 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
         this.entityData.set(DATA_TRANSFORM_START,
                 input.getLongOr("SteveCrawlerTransformStart", -1L));
         long deathStart = input.getLongOr("SteveCrawlerDeathStart", -1L);
-        if (this.isDeadOrDying()) {
+        if (deathStart >= 0L || this.isDeadOrDying()) {
+            // Resume an in-progress death sequence after chunk/world reload.
+            // Legacy already-dead saves are restored directly at the final pose.
+            if (deathStart < 0L) {
+                deathStart = this.level().getGameTime() - deathDurationTicks(variant);
+            }
             this.entityData.set(DATA_ANIMATION_STATE, SteveAnim.State.DEATH.ordinal());
-            this.entityData.set(DATA_DEATH_START,
-                    deathStart >= 0L ? deathStart : this.level().getGameTime());
+            this.entityData.set(DATA_DEATH_START, deathStart);
             setNoAi(true);
         } else {
             this.entityData.set(DATA_DEATH_START, -1L);
@@ -178,11 +183,33 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
     public void tick() {
         super.tick();
 
+        long deathStart = this.entityData.get(DATA_DEATH_START);
+        if (deathStart >= 0L) {
+            if (!this.level().isClientSide()) {
+                setNoAi(true);
+                getNavigation().stop();
+                setDeltaMovement(Vec3.ZERO);
+
+                // The crawler remains alive at one health until its full death clip ends.
+                if (!this.isDeadOrDying()
+                        && this.level().getGameTime() - deathStart >= deathDurationTicks(getVariant())) {
+                    setHealth(0.0F);
+                    DamageSource source = getLastDamageSource();
+                    die(source != null ? source : this.level().damageSources().generic());
+                }
+            }
+
+            this.animationFrame = SteveAnim.frameForState(
+                    SteveAnim.State.DEATH.ordinal(), getVariant() == 1);
+            return;
+        }
+
+        // Compatibility fallback for deaths caused by commands or external mods.
         if (this.isDeadOrDying()) {
-            if (!this.level().isClientSide()
-                    && this.entityData.get(DATA_ANIMATION_STATE) != SteveAnim.State.DEATH.ordinal()) {
+            if (!this.level().isClientSide()) {
                 this.entityData.set(DATA_ANIMATION_STATE, SteveAnim.State.DEATH.ordinal());
-                this.entityData.set(DATA_DEATH_START, this.level().getGameTime());
+                this.entityData.set(DATA_DEATH_START,
+                        this.level().getGameTime() - deathDurationTicks(getVariant()));
                 setNoAi(true);
                 getNavigation().stop();
                 setDeltaMovement(Vec3.ZERO);
@@ -254,6 +281,55 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
                         "Mystical Steve finished transformation; variant={}", getVariant());
             }
         }
+    }
+
+    /**
+     * Intercepts the lethal hit so the crawler can finish its death animation
+     * before entering vanilla's dying state. The corpse is this same entity,
+     * retained by tickDeath() in its final death-model pose.
+     */
+    @Override
+    public boolean hurtServer(ServerLevel serverLevel, DamageSource source, float amount) {
+        if (this.entityData.get(DATA_DEATH_START) >= 0L || this.isDeadOrDying()) {
+            return false;
+        }
+        if (this.isInvulnerableTo(serverLevel, source)) {
+            return false;
+        }
+
+        if (amount >= getHealth() + getAbsorptionAmount()) {
+            // Apply a non-lethal portion through vanilla first so hit feedback,
+            // attacker tracking, and combat bookkeeping still run.
+            float safeDamage = Math.max(0.01F, getHealth() - 1.0F);
+            if (!super.hurtServer(serverLevel, source, safeDamage)) {
+                return false;
+            }
+
+            setAbsorptionAmount(0.0F);
+            setHealth(1.0F);
+            beginDeathSequence();
+            return true;
+        }
+
+        return super.hurtServer(serverLevel, source, amount);
+    }
+
+    private void beginDeathSequence() {
+        this.entityData.set(DATA_DEATH_START, this.level().getGameTime());
+        this.entityData.set(DATA_ANIMATION_STATE, SteveAnim.State.DEATH.ordinal());
+        setNoAi(true);
+        getNavigation().stop();
+        this.activeHuntTarget = null;
+        setDeltaMovement(Vec3.ZERO);
+    }
+
+    public boolean isDeathSequenceActive() {
+        return this.entityData.get(DATA_DEATH_START) >= 0L;
+    }
+
+    private static int deathDurationTicks(int variant) {
+        // Exact lengths from mystical_steve_death.animation.json.
+        return variant == 1 ? 156 : 172;
     }
 
     private void beginTransformation() {
