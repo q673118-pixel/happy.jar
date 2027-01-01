@@ -2,7 +2,7 @@
 
 Runtime source: src/main/resources/assets/stevecrawler/geckolib/animations/entity/mystical_steve.animation.json.
 
-Imported archive animation clips: **27**.
+Runtime animation clips: **27**.
 
 | Clip | Declared length | Loop |
 |---|---:|---|
