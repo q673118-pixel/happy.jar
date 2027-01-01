@@ -4,47 +4,34 @@ import dev.q673118.stevecrawler.SteveCrawlerMod;
 import dev.q673118.stevecrawler.entity.MysticalSteveEntity;
 import net.minecraft.resources.Identifier;
 import software.bernie.geckolib.model.GeoModel;
-import software.bernie.geckolib.constant.DataTickets;
-import software.bernie.geckolib.constant.dataticket.DataTicket;
-import software.bernie.geckolib.renderer.base.GeoRenderState;
 
-/** Explicit GeckoLib 5 resource mapping for Mystical Steve. */
+/**
+ * Single-rig GeckoLib model mapping.
+ *
+ * The authored death geometry is the canonical rig for every entity state.
+ * Keeping one geometry resource prevents animation tracks from being applied
+ * to alternate pivots and base rotations during state changes.
+ */
 public final class MysticalSteveModel extends GeoModel<MysticalSteveEntity> {
-    private static final DataTicket<Boolean> DEATH_SEQUENCE_ACTIVE =
-            DataTicket.create("happy_death_sequence_active", Boolean.class);
-
-    @Override
-    public void addAdditionalStateData(MysticalSteveEntity animatable, Object relatedObject,
-                                       GeoRenderState renderState) {
-        renderState.addGeckolibData(DEATH_SEQUENCE_ACTIVE, animatable.isDeathSequenceActive());
-    }
-
-    private static final Identifier NORMAL_MODEL =
-            Identifier.fromNamespaceAndPath(SteveCrawlerMod.MOD_ID, "entity/mystical_steve");
-    private static final Identifier DEATH_MODEL =
+    private static final Identifier MODEL =
             Identifier.fromNamespaceAndPath(SteveCrawlerMod.MOD_ID, "entity/mystical_steve_death");
     private static final Identifier ANIMATIONS =
             Identifier.fromNamespaceAndPath(SteveCrawlerMod.MOD_ID, "entity/mystical_steve");
-    private static final Identifier DEATH_TEXTURE =
+    private static final Identifier TEXTURE =
             Identifier.fromNamespaceAndPath(SteveCrawlerMod.MOD_ID, "textures/entity/mystical_steve_death.png");
 
     @Override
-    public Identifier getModelResource(GeoRenderState renderState) {
-        return isDeathModel(renderState) ? DEATH_MODEL : NORMAL_MODEL;
+    public Identifier getModelResource(software.bernie.geckolib.renderer.base.GeoRenderState renderState) {
+        return MODEL;
     }
 
     @Override
-    public Identifier getTextureResource(GeoRenderState renderState) {
-        return DEATH_TEXTURE;
+    public Identifier getTextureResource(software.bernie.geckolib.renderer.base.GeoRenderState renderState) {
+        return TEXTURE;
     }
 
     @Override
     public Identifier getAnimationResource(MysticalSteveEntity animatable) {
         return ANIMATIONS;
-    }
-
-    private static boolean isDeathModel(GeoRenderState renderState) {
-        return renderState.getOrDefaultGeckolibData(DataTickets.IS_DEAD_OR_DYING, false)
-                || renderState.getOrDefaultGeckolibData(DEATH_SEQUENCE_ACTIVE, false);
     }
 }
