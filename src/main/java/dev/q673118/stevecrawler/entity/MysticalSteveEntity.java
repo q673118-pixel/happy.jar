@@ -1,6 +1,7 @@
 package dev.q673118.stevecrawler.entity;
 
 import dev.q673118.stevecrawler.SteveCrawlerMod;
+import dev.q673118.stevecrawler.damage.DamageVfx;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -321,10 +322,15 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
         getNavigation().stop();
         this.activeHuntTarget = null;
         setDeltaMovement(Vec3.ZERO);
+        DamageVfx.onDeathSequence(this);
     }
 
     public boolean isDeathSequenceActive() {
         return this.entityData.get(DATA_DEATH_START) >= 0L;
+    }
+
+    public int getDeathDurationTicks() {
+        return deathDurationTicks(getVariant());
     }
 
     private static int deathDurationTicks(int variant) {
