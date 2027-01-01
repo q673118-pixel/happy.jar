@@ -6,15 +6,11 @@ import net.minecraft.resources.Identifier;
 import software.bernie.geckolib.model.GeoModel;
 
 /**
- * Single-rig GeckoLib model mapping.
- *
- * The authored death geometry is the canonical rig for every entity state.
- * Keeping one geometry resource prevents animation tracks from being applied
- * to alternate pivots and base rotations during state changes.
+ * GeckoLib model mapping. The original Steve/Crawler geometry is used for every state.
  */
 public final class MysticalSteveModel extends GeoModel<MysticalSteveEntity> {
     private static final Identifier MODEL =
-            Identifier.fromNamespaceAndPath(SteveCrawlerMod.MOD_ID, "entity/mystical_steve_death");
+            Identifier.fromNamespaceAndPath(SteveCrawlerMod.MOD_ID, "entity/mystical_steve");
     private static final Identifier ANIMATIONS =
             Identifier.fromNamespaceAndPath(SteveCrawlerMod.MOD_ID, "entity/mystical_steve");
     private static final Identifier TEXTURE =
