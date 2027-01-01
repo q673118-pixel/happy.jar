@@ -51,3 +51,9 @@ The repository validator can prove resource structure and source-rig consistency
 2. Check whether the second variant is supposed to hide the body and limbs.
 3. Compare the final pose and limb placement in-game with the Blockbench source.
 4. Check the same corpse after leaving render distance and returning.
+
+## Runtime transition correction
+
+The death model is switched in as soon as the death sequence starts. The previous animation controller state could still be crossfaded for 2 ticks onto the newly selected death rig. Since 27 bones have different pivots and/or base rotations between the normal and death geometries, that crossfade could apply a locomotion pose to the wrong rig during the transition.
+
+The state-to-frame mapping now uses a 0-tick blend for `DEATH` (as it already did for `TRANSFORM`). This keeps the death geometry and death clip switching atomically instead of blending a walk/run pose across the rig swap.
