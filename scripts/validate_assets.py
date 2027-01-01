@@ -59,7 +59,7 @@ def main() -> None:
         texture = TEXTURE_FILE.read_bytes()
     except OSError as error:
         raise SystemExit(f"Cannot read shared texture: {error}") from error
-    if len(texture) < 24 or texture[:8] != b"\\x89PNG\\r\\n\\x1a\\n":
+    if len(texture) < 24 or texture[:8] != b"\x89PNG\r\n\x1a\n":
         raise SystemExit("Shared entity texture is not a valid PNG")
     width, height = struct.unpack(">II", texture[16:24])
     if width <= 0 or height <= 0:
