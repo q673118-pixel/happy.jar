@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "src/main/resources/assets/stevecrawler"
 SOURCE_MODEL = ROOT / "assets/source/stevecrawler.bbmodel"
 MODEL = ASSETS / "geckolib/models/entity/mystical_steve.geo.json"
-OBSOLETE_DEATH_MODEL = ASSETS / "geckolib/models/entity/mystical_steve.geo.json"
+OBSOLETE_DEATH_MODEL = ASSETS / "geckolib/models/entity/mystical_steve_death.geo.json"
 ANIMATION_FILE = ASSETS / "geckolib/animations/entity/mystical_steve.animation.json"
 TEXTURE_FILE = ASSETS / "textures/entity/mystical_steve_death.png"
 
@@ -80,8 +80,8 @@ def animation_keyframe_times(value):
 def main() -> None:
     if OBSOLETE_DEATH_MODEL.exists():
         raise SystemExit(
-            "Obsolete second geometry still exists; all states must use "
-            "mystical_steve_death.geo.json"
+            "Obsolete death-only geometry still exists; remove "
+            "mystical_steve_death.geo.json. All states use mystical_steve.geo.json."
         )
 
     model = geometry_bones(MODEL)
@@ -150,7 +150,7 @@ def main() -> None:
 
     print(
         f"Assets valid: {len(clips)} animation clips, {len(model)} bones; "
-        f"all states use the original geometry; death root timers use query.anim_time; "
+        f"all states use the shared runtime geometry; death root timers use query.anim_time; "
         f"shared texture {width}x{height}."
     )
 
