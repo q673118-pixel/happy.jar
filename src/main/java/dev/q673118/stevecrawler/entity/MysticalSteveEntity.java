@@ -187,9 +187,12 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
         long deathStart = this.entityData.get(DATA_DEATH_START);
         if (deathStart >= 0L) {
             if (!this.level().isClientSide()) {
-                setNoAi(true);
-                getNavigation().stop();
-                setDeltaMovement(Vec3.ZERO);
+                // Until the body dies, hold it still. After death it falls with gravity and can be pushed.
+                if (!this.isDeadOrDying()) {
+                    setNoAi(true);
+                    getNavigation().stop();
+                    setDeltaMovement(Vec3.ZERO);
+                }
 
                 // The crawler remains alive at one health until its full death clip ends.
                 if (!this.isDeadOrDying()
@@ -403,6 +406,20 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
                 || serverPlayer.gameMode.getGameModeForPlayer() == GameType.SURVIVAL;
     }
 
+    private boolean isCorpse() {
+        return this.entityData.get(DATA_DEATH_START) >= 0L && this.isDeadOrDying();
+    }
+
+    @Override
+    public boolean isPushable() {
+        return isCorpse() || super.isPushable();
+    }
+
+    @Override
+    public boolean canBeCollidedWith() {
+        return isCorpse() || super.canBeCollidedWith();
+    }
+
     @Override
     protected void tickDeath() {
         // Keep the corpse in the world. GeckoLib plays death_crawler / death_crawler_2
@@ -412,6 +429,15 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
         controllers.add(new AnimationController<>("main", 0, this::animationPredicate));
+        controllers.add(new AnimationController<>("blood", 3, this::bloodPredicate));
+    }
+
+    private PlayState bloodPredicate(AnimationTest<MysticalSteveEntity> state) {
+        boolean alive = !isDeadOrDying() && !isDeathSequenceActive();
+        if (!alive || this.onGround()) {
+            return PlayState.STOP;
+        }
+        return state.setAndContinue(RawAnimation.begin().thenLoop("blood_hide"));
     }
 
     private PlayState animationPredicate(AnimationTest<MysticalSteveEntity> state) {
