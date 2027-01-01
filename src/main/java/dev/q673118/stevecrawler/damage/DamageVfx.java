@@ -19,7 +19,7 @@ public final class DamageVfx {
     private DamageVfx() {}
 
     public static void initialize() {
-        PayloadTypeRegistry.clientboundPlay().register(DamageVfxPayload.TYPE, DamageVfxPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(DamageVfxPayload.TYPE, DamageVfxPayload.CODEC);
 
         ServerLivingEntityEvents.AFTER_DAMAGE.register((entity, source, baseDamage, damageTaken, blocked) -> {
             if (blocked || damageTaken <= 0.0F || !(entity.level() instanceof ServerLevel level)) {
