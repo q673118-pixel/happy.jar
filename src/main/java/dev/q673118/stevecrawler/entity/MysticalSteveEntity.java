@@ -416,8 +416,8 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
     }
 
     @Override
-    public boolean canBeCollidedWith() {
-        return isCorpse() || super.canBeCollidedWith();
+    public boolean canBeCollidedWith(Entity other) {
+        return isCorpse() || super.canBeCollidedWith(other);
     }
 
     @Override
