@@ -8,12 +8,12 @@ All entity states use the original geometry resource:
 
 `MysticalSteveModel` points to this resource for Steve, transformation, Crawler movement, and death. The alternate `mystical_steve_death.geo.json` was removed. This restores the original pivots and base rotations expected by the existing non-death animation tracks.
 
-The death animation clips and their timing remain in the shared animation resource. Their visual result must be checked in-game because they were authored against the removed death-specific geometry.
+The death clips use the original crawler tracks from commit `d4ddd87`, which pose correctly on this geometry. Their visual result still needs an in-game check.
 
 ## Death animation timing
 
-The death root rotation expressions continue to use `query.anim_time * 20`; the Java death timers remain 172 ticks and 156 ticks for the two variants. The texture remains the shared `mystical_steve_death.png` resource.
+The Java death timers remain 172 ticks and 156 ticks for the two variants. The `root` bone is not rotated by the death clips. The texture remains the shared `mystical_steve_death.png` resource.
 
 ## Validation
 
-The asset validator checks the restored model, animation bone references, required clips, death durations, keyframe bounds, and PNG validity. In-game verification is still required for the death poses.
+The asset validator checks the restored model, animation bone references, required clips, death durations, full-rig coverage, keyframe bounds, and PNG validity. In-game verification is still required for the death poses.

@@ -127,17 +127,6 @@ def main() -> None:
                 f"{clip_name} has keyframes beyond animation_length: "
                 f"{max_time}s > {actual_seconds}s"
             )
-        root_rotation = clip.get("bones", {}).get("root", {}).get("rotation", [])
-        if (
-            not isinstance(root_rotation, list)
-            or len(root_rotation) != 3
-            or "query.anim_time" not in str(root_rotation[2])
-            or "query.death_ticks" in str(root_rotation[2])
-        ):
-            raise SystemExit(
-                f"{clip_name} root rotation must use query.anim_time, not death_ticks"
-            )
-
     try:
         texture = TEXTURE_FILE.read_bytes()
     except OSError as error:
@@ -150,7 +139,7 @@ def main() -> None:
 
     print(
         f"Assets valid: {len(clips)} animation clips, {len(model)} bones; "
-        f"all states use the shared runtime geometry; death root timers use query.anim_time; "
+        f"all states use the shared runtime geometry; "
         f"shared texture {width}x{height}."
     )
 
