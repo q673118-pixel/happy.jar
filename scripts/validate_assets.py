@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate Happy's runtime GeckoLib assets and their Blockbench source contract."""
+"""Validate Happy's single-rig GeckoLib assets and Blockbench source contract."""
 import json
 import math
 import struct
@@ -8,8 +8,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "src/main/resources/assets/stevecrawler"
 SOURCE_MODEL = ROOT / "assets/source/stevecrawler.bbmodel"
-NORMAL_MODEL = ASSETS / "geckolib/models/entity/mystical_steve.geo.json"
 DEATH_MODEL = ASSETS / "geckolib/models/entity/mystical_steve_death.geo.json"
+OBSOLETE_NORMAL_MODEL = ASSETS / "geckolib/models/entity/mystical_steve.geo.json"
 ANIMATION_FILE = ASSETS / "geckolib/animations/entity/mystical_steve.animation.json"
 TEXTURE_FILE = ASSETS / "textures/entity/mystical_steve_death.png"
 
@@ -78,16 +78,13 @@ def animation_keyframe_times(value):
 
 
 def main() -> None:
-    normal = geometry_bones(NORMAL_MODEL)
-    death = geometry_bones(DEATH_MODEL)
-    if normal.keys() != death.keys():
-        missing_death = sorted(normal.keys() - death.keys())
-        missing_normal = sorted(death.keys() - normal.keys())
+    if OBSOLETE_NORMAL_MODEL.exists():
         raise SystemExit(
-            f"Normal/death skeleton mismatch; missing from death={missing_death}, "
-            f"missing from normal={missing_normal}"
+            "Obsolete second geometry still exists; all states must use "
+            "mystical_steve_death.geo.json"
         )
 
+    death = geometry_bones(DEATH_MODEL)
     source = read_json(SOURCE_MODEL)
     source_groups = source.get("groups")
     if not isinstance(source_groups, list):
@@ -95,11 +92,9 @@ def main() -> None:
     source_by_name = {group.get("name"): group for group in source_groups}
     if source_by_name.keys() != death.keys():
         raise SystemExit(
-            "Blockbench source groups do not match the death model bone names"
+            "Blockbench source groups do not match the single runtime model bone names"
         )
 
-    # The death geometry is the authored Blockbench skeleton. The normal model
-    # is a separate runtime pose variant; do not silently replace the death rig.
     for name, group in source_by_name.items():
         bone = death[name]
         vector_close(group.get("origin"), bone.get("pivot"), "pivot", name)
@@ -137,7 +132,7 @@ def main() -> None:
         clip_bones = set(clip.get("bones", {}))
         if clip_bones != death.keys():
             raise SystemExit(
-                f"{clip_name} must animate the full death rig; "
+                f"{clip_name} must animate the full single rig; "
                 f"missing={sorted(death.keys() - clip_bones)}, "
                 f"extra={sorted(clip_bones - death.keys())}"
             )
@@ -146,6 +141,16 @@ def main() -> None:
             raise SystemExit(
                 f"{clip_name} has keyframes beyond animation_length: "
                 f"{max_time}s > {actual_seconds}s"
+            )
+        root_rotation = clip.get("bones", {}).get("root", {}).get("rotation", [])
+        if (
+            not isinstance(root_rotation, list)
+            or len(root_rotation) != 3
+            or "query.anim_time" not in str(root_rotation[2])
+            or "query.death_ticks" in str(root_rotation[2])
+        ):
+            raise SystemExit(
+                f"{clip_name} root rotation must use query.anim_time, not death_ticks"
             )
 
     try:
@@ -160,7 +165,8 @@ def main() -> None:
 
     print(
         f"Assets valid: {len(clips)} animation clips, {len(death)} bones; "
-        f"death rig matches Blockbench source; shared texture {width}x{height}."
+        f"single death rig matches Blockbench source; death root timers use query.anim_time; "
+        f"shared texture {width}x{height}."
     )
 
 
