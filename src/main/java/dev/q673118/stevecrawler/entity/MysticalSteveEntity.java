@@ -328,7 +328,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
     }
 
     private static int deathDurationTicks(int variant) {
-        // Exact lengths from mystical_steve_death.animation.json.
+        // Exact lengths from the canonical mystical_steve.animation.json.
         return variant == 1 ? 156 : 172;
     }
 
