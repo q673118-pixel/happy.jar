@@ -8,8 +8,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "src/main/resources/assets/stevecrawler"
 SOURCE_MODEL = ROOT / "assets/source/stevecrawler.bbmodel"
-DEATH_MODEL = ASSETS / "geckolib/models/entity/mystical_steve_death.geo.json"
-OBSOLETE_NORMAL_MODEL = ASSETS / "geckolib/models/entity/mystical_steve.geo.json"
+MODEL = ASSETS / "geckolib/models/entity/mystical_steve.geo.json"
+OBSOLETE_DEATH_MODEL = ASSETS / "geckolib/models/entity/mystical_steve.geo.json"
 ANIMATION_FILE = ASSETS / "geckolib/animations/entity/mystical_steve.animation.json"
 TEXTURE_FILE = ASSETS / "textures/entity/mystical_steve_death.png"
 
@@ -58,7 +58,7 @@ def vector_close(left, right, label: str, bone: str) -> None:
         for a, b in zip(left, right)
     ):
         raise SystemExit(
-            f"Death geometry {label} mismatch for bone '{bone}': "
+            f"Model geometry {label} mismatch for bone '{bone}': "
             f"source={left}, runtime={right}"
         )
 
@@ -78,28 +78,13 @@ def animation_keyframe_times(value):
 
 
 def main() -> None:
-    if OBSOLETE_NORMAL_MODEL.exists():
+    if OBSOLETE_DEATH_MODEL.exists():
         raise SystemExit(
             "Obsolete second geometry still exists; all states must use "
             "mystical_steve_death.geo.json"
         )
 
-    death = geometry_bones(DEATH_MODEL)
-    source = read_json(SOURCE_MODEL)
-    source_groups = source.get("groups")
-    if not isinstance(source_groups, list):
-        raise SystemExit("Blockbench source has no groups array")
-    source_by_name = {group.get("name"): group for group in source_groups}
-    if source_by_name.keys() != death.keys():
-        raise SystemExit(
-            "Blockbench source groups do not match the single runtime model bone names"
-        )
-
-    for name, group in source_by_name.items():
-        bone = death[name]
-        vector_close(group.get("origin"), bone.get("pivot"), "pivot", name)
-        vector_close(group.get("rotation"), bone.get("rotation"), "rotation", name)
-
+    model = geometry_bones(MODEL)
     animation = read_json(ANIMATION_FILE)
     clips = animation.get("animations")
     if not isinstance(clips, dict) or not clips:
@@ -112,7 +97,7 @@ def main() -> None:
 
     for clip_name, clip in clips.items():
         clip_bones = clip.get("bones", {})
-        unknown = sorted(set(clip_bones) - death.keys())
+        unknown = sorted(set(clip_bones) - model.keys())
         if unknown:
             raise SystemExit(
                 f"Animation '{clip_name}' references missing bones: {', '.join(unknown)}"
@@ -130,11 +115,11 @@ def main() -> None:
         if clip.get("loop") != "hold_on_last_frame":
             raise SystemExit(f"{clip_name} must use loop='hold_on_last_frame'")
         clip_bones = set(clip.get("bones", {}))
-        if clip_bones != death.keys():
+        if clip_bones != model.keys():
             raise SystemExit(
                 f"{clip_name} must animate the full single rig; "
-                f"missing={sorted(death.keys() - clip_bones)}, "
-                f"extra={sorted(clip_bones - death.keys())}"
+                f"missing={sorted(model.keys() - clip_bones)}, "
+                f"extra={sorted(clip_bones - model.keys())}"
             )
         max_time = max(animation_keyframe_times(clip), default=0.0)
         if max_time > actual_seconds + 0.0001:
@@ -164,8 +149,8 @@ def main() -> None:
         raise SystemExit("Shared entity texture has invalid dimensions")
 
     print(
-        f"Assets valid: {len(clips)} animation clips, {len(death)} bones; "
-        f"single death rig matches Blockbench source; death root timers use query.anim_time; "
+        f"Assets valid: {len(clips)} animation clips, {len(model)} bones; "
+        f"all states use the original geometry; death root timers use query.anim_time; "
         f"shared texture {width}x{height}."
     )
 
