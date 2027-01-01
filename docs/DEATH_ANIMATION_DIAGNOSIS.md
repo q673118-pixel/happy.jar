@@ -1,59 +1,46 @@
-# Happy — death animation diagnosis
+# Happy — single-rig animation correction
 
-## Verified source relationship
+## Canonical model
 
-The editable source is `assets/source/stevecrawler.bbmodel`.
+All entity states now use exactly one runtime geometry:
 
-- The source contains 43 named groups.
-- `mystical_steve_death.geo.json` contains the same 43 bone names.
-- All 43 death-model pivots and base rotations match the corresponding Blockbench groups (tolerance 0.001).
-- The normal and death models have the same bone names and parent hierarchy, but 27 bones have different pivots and/or base rotations.
+- `src/main/resources/assets/stevecrawler/geckolib/models/entity/mystical_steve_death.geo.json`
 
-This means the death geometry is the authored Blockbench rig. It must not be replaced with the normal geometry merely because the two runtime geometries differ. The model split in `MysticalSteveModel` is intentional: normal geometry for ordinary states, death geometry during the death sequence.
+The former `mystical_steve.geo.json` runtime geometry is removed. `MysticalSteveModel` always returns the death geometry, regardless of whether the entity is Steve, transforming, pursuing, or in its death sequence. This removes runtime geometry swapping and prevents a locomotion pose from being crossfaded onto a different set of bone pivots/base rotations.
 
-## Death clips
+The single geometry contains 43 bones and matches the editable Blockbench source groups, including pivots and base rotations within 0.001.
+
+## Death animation clock
+
+Both death clips previously calculated the root fall rotation from `query.death_ticks`. Happy holds the entity at one health while the death animation plays, so the vanilla death-tick query does not represent this custom animation's elapsed time.
+
+Both root expressions now use `query.anim_time * 20`, converting GeckoLib's animation time in seconds to ticks while preserving the original curve and timing. The server still synchronizes the controller position through `setAnimationTime` using the authoritative death-start timestamp.
+
+GeckoLib documents `query.anim_time` as the current animation's elapsed time in seconds. The project uses GeckoLib 5.4.7 for Fabric 1.21.11.
+
+## Death clips and variants
 
 | Clip | Length | Java duration | Playback |
 |---|---:|---:|---|
 | `death_crawler` | 8.6 s | 172 ticks | Hold last frame |
 | `death_crawler_2` | 7.8 s | 156 ticks | Hold last frame |
 
-Both clips reference all 43 death-rig bones. Their lengths match the server-side death timers.
+Both death clips animate all 43 bones and retain their existing authored poses. Variant 2 intentionally scales the human torso and limbs to zero; this remains a distinct crawler-focused death variant, not a geometry-resource swap.
 
-## Important difference between variants
+## Transition behavior
 
-`death_crawler_2` sets the scale of these bones to zero:
+The death state uses a zero-tick transition blend. The controller no longer crossfades the previous locomotion pose onto a different geometry because the geometry no longer changes at death.
 
-- `body`
-- `right_arm`, `right_forearm`
-- `left_arm`, `left_forearm`
-- `right_leg`, `right_shin`
-- `left_leg`, `left_shin`
+## Validation
 
-This hides those model parts for the entire clip. It is a confirmed property of the current animation JSON, not a GeckoLib rendering guess. Whether that disappearance is intentional is a design decision; do not silently replace those values without checking the intended second death variant in-game.
+`scripts/validate_assets.py` now checks:
 
-## Curved reference from TBS 2.0
+- only the canonical death geometry exists as a runtime model;
+- all 43 geometry bones match the Blockbench source groups, pivots, and rotations;
+- every animation references existing bones;
+- required animation clips and death durations match Java timers;
+- both death clips animate the complete rig;
+- death root rotation expressions use `query.anim_time` and do not use `query.death_ticks`;
+- the shared PNG texture is valid.
 
-TBS 2.0's Curved death animation uses a different skeleton and animation runtime (Brokencore). Its bone names and hierarchy do not match Happy's rig, so the clip cannot be copied directly into Happy. Useful transferable references are timing, movement rhythm, easing, and the use of a separate floor-effect bone.
-
-## What this audit rules out
-
-- The death geometry is not an unrelated skeleton.
-- The Java death timers do not disagree with the two clip lengths.
-- The death clips do not reference missing bones.
-- A blanket switch to the normal geometry would be an unsupported fix and could reintroduce the pivot mismatch.
-
-## Remaining in-game verification
-
-The repository validator can prove resource structure and source-rig consistency, but cannot prove the rendered pose. The remaining checks are visual:
-
-1. Confirm the selected death variant is the one expected.
-2. Check whether the second variant is supposed to hide the body and limbs.
-3. Compare the final pose and limb placement in-game with the Blockbench source.
-4. Check the same corpse after leaving render distance and returning.
-
-## Runtime transition correction
-
-The death model is switched in as soon as the death sequence starts. The previous animation controller state could still be crossfaded for 2 ticks onto the newly selected death rig. Since 27 bones have different pivots and/or base rotations between the normal and death geometries, that crossfade could apply a locomotion pose to the wrong rig during the transition.
-
-The state-to-frame mapping now uses a 0-tick blend for `DEATH` (as it already did for `TRANSFORM`). This keeps the death geometry and death clip switching atomically instead of blending a walk/run pose across the rig swap.
+The validator and Gradle build can verify source structure and compilation. The final rendered pose still requires in-game verification for both death variants, Steve states, transformation, and re-entry after leaving render distance.
