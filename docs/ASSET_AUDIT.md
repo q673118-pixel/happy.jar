@@ -1,19 +1,31 @@
-# Happy — Crawler asset audit
+# Happy — runtime asset audit
 
-Runtime model, texture and animation resources were replaced from the repository-root Crawler archive. The source archive and obsolete root-level animation drafts are removed after successful validation.
+## Canonical runtime files
 
-## Imported asset validation
+| Purpose | Path |
+|---|---|
+| Normal geometry | `src/main/resources/assets/stevecrawler/geckolib/models/entity/mystical_steve.geo.json` |
+| Death geometry | `src/main/resources/assets/stevecrawler/geckolib/models/entity/mystical_steve_death.geo.json` |
+| All animation clips | `src/main/resources/assets/stevecrawler/geckolib/animations/entity/mystical_steve.animation.json` |
+| Shared texture for all states | `src/main/resources/assets/stevecrawler/textures/entity/mystical_steve_death.png` |
 
-- Geometry entries: 1
-- Named geometry bones: 43
-- Geometry cubes: 125
-- Animation clips: 27
-- Texture dimensions: 512 × 512
-- Every animation bone channel resolves to a bone in the imported geometry.
-- PNG signature and both JSON documents validated before replacement.
+The renderer always selects the shared texture and the canonical animation resource. Geometry remains conditional on the death sequence.
 
-## Runtime checks still required
+## Repository organization
 
-- Check UV mapping and texture alignment in-game.
-- Check model scale, render bounds and collision-box alignment.
-- Check Steve idle/walk, both transformations, crawler idle/walk/run and death clips in-game.
+- Editable Blockbench source is kept in `assets/source/`.
+- The previous animation draft is preserved in `assets/archive/`.
+- Duplicate root-level copies and unused runtime resources are removed.
+- CI validates packaged resources and builds the mod. It no longer imports assets or commits changes back into the repository.
+
+## Validation
+
+Run:
+
+```bash
+python scripts/validate_assets.py
+```
+
+The validator checks both geometry JSON files, required animation clips, animation-to-bone references, and the shared PNG texture.
+
+In-game checks are still required for UV alignment, render bounds, transformation transitions and death presentation.
