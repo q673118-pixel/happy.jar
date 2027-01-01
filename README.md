@@ -1,46 +1,46 @@
 # Happy
 
-A Minecraft Java horror mod built for **Minecraft 1.21.11** using Fabric and GeckoLib.
+A Minecraft Java horror mod built for **Minecraft 1.21.11**, using Fabric and GeckoLib 5.
 
-Happy focuses on atmospheric encounters, custom entities, animation-driven presentation, and a cohesive in-game experience. The project is under active development.
+## Requirements
 
-## Platform
-
-- Minecraft Java Edition **1.21.11**
-- Fabric Loader **0.20.1**
-- Fabric API **0.141.7+1.21.11**
-- Java **25** for the current automated build
+- Minecraft Java Edition 1.21.11
+- Fabric Loader 0.20.1
+- Fabric API 0.141.7+1.21.11
+- Java 25 for the automated build (bytecode target: Java 21)
 
 ## Build
 
-The project uses Gradle. To build locally, run:
+Run:
 
 ```bash
 gradle --no-daemon build
 ```
 
-GitHub Actions builds the mod, remaps the resulting JAR for Fabric, and publishes it as a downloadable workflow artifact. Artifacts are available from the repository's **Actions** tab and are retained for 14 days.
+GitHub Actions validates the packaged GeckoLib resources, builds the remapped Fabric JAR, and uploads it as a workflow artifact. Open the repository's **Actions** tab to access the latest build.
 
-## Development
+## Repository map
 
-The source code and resources are organized by responsibility:
+| Path | Purpose |
+|---|---|
+| `src/main/java/` | Mod initialization, entity behavior, animation state machine, rendering and items |
+| `src/main/resources/` | Fabric metadata and runtime game resources |
+| `assets/source/` | Editable source assets, including the Blockbench project |
+| `assets/archive/` | Preserved older asset drafts; not packaged in the mod |
+| `docs/` | Project structure, animation catalog and asset notes |
+| `scripts/validate_assets.py` | Checks model JSON, animation references and shared texture |
+| `.github/workflows/build.yml` | Automated validation and build |
 
-- Entity logic and AI
-- Client-side rendering and animation
-- Item and entity registration
-- GeckoLib models, textures, and animation resources
-- Project documentation and asset validation
+## Runtime resources
 
-See [docs/PROJECT_STRUCTURE.md](docs/PROJECT_STRUCTURE.md) for the source tree overview.
+The internal Minecraft namespace remains `stevecrawler` for compatibility.
 
-## Assets
+- Models: `src/main/resources/assets/stevecrawler/geckolib/models/entity/`
+- Animation set: `src/main/resources/assets/stevecrawler/geckolib/animations/entity/mystical_steve.animation.json`
+- Shared entity texture: `src/main/resources/assets/stevecrawler/textures/entity/mystical_steve_death.png`
 
-Runtime entity assets are stored under:
+The Java animation state machine selects clips from the single animation set. The renderer uses the shared texture for every state and selects the appropriate geometry.
 
-`src/main/resources/assets/stevecrawler/`
+## Project status
 
-The internal resource namespace is retained for compatibility with existing registrations.
-
-## Status
-
-Happy is a work in progress. Builds and runtime behavior may change between versions. No release should be considered stable unless it is explicitly marked as such.
+Happy is under active development. Builds and runtime behavior may change between versions.
