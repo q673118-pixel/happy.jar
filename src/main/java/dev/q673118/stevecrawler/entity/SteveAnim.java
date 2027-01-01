@@ -199,8 +199,11 @@ public final class SteveAnim {
             case RUN_START -> true;
             default -> false;
         };
+        // Death swaps to a different authored geometry rig. Do not blend the
+        // previous locomotion pose onto that rig; start the death clip immediately.
+        int blend = state == State.TRANSFORM || state == State.DEATH ? 0 : 2;
         return new Frame(state.animationName(secondVariant), state.loop,
-                state == State.TRANSFORM ? 0 : 2, state.ordinal(), lock);
+                blend, state.ordinal(), lock);
     }
 
     private static int blendTicks(State from, State to) {
