@@ -14,11 +14,24 @@ ANIMATION_FILE = ASSETS / "geckolib/animations/entity/mystical_steve.animation.j
 TEXTURE_FILE = ASSETS / "textures/entity/mystical_steve_death.png"
 
 REQUIRED_CLIPS = {
-    "pose_steve", "idle_steve", "walk_steve", "transform",
-    "idle_crawler", "walk_crawler", "run_crawler",
-    "death_crawler", "death_crawler_2",
+    "steve_pose", "steve_idle", "steve_walk", "steve_walk_start",
+    "steve_walk_stop", "steve_transform", "steve_transform_2",
+    "crawler_idle", "crawler_idle_2", "crawler_walk", "crawler_walk_2",
+    "crawler_walk_start", "crawler_walk_start_2",
+    "crawler_walk_stop", "crawler_walk_stop_2",
+    "crawler_run_start", "crawler_run_start_2",
+    "crawler_run_stop", "crawler_run_stop_2",
+    "crawler_walk_to_run", "crawler_walk_to_run_2",
+    "crawler_run_to_walk", "crawler_run_to_walk_2",
+    "crawler_run", "crawler_run_2",
+    "crawler_death", "crawler_death_2",
+    "crawler_corpse", "crawler_corpse_2",
 }
-DEATH_CLIP_TICKS = {"death_crawler": 172, "death_crawler_2": 156}
+LIVING_CLIPS = REQUIRED_CLIPS - {
+    "crawler_death", "crawler_death_2", "crawler_corpse", "crawler_corpse_2",
+}
+DEATH_CLIP_TICKS = {"crawler_death": 172, "crawler_death_2": 156}
+ENTITY_SOURCE = ROOT / "src/main/java/dev/q673118/stevecrawler/entity/MysticalSteveEntity.java"
 VECTOR_DEFAULT = (0.0, 0.0, 0.0)
 
 
@@ -102,6 +115,25 @@ def main() -> None:
             raise SystemExit(
                 f"Animation '{clip_name}' references missing bones: {', '.join(unknown)}"
             )
+
+    for clip_name in LIVING_CLIPS:
+        clip_bones = clips[clip_name].get("bones", {})
+        for bone_name in ("blood_pool", "meat_splat"):
+            scale = clip_bones.get(bone_name, {}).get("scale")
+            if scale != [0, 0, 0]:
+                raise SystemExit(
+                    f"Living animation '{clip_name}' must hide '{bone_name}' "
+                    f"with scale [0, 0, 0]; got {scale!r}"
+                )
+
+    try:
+        entity_source = ENTITY_SOURCE.read_text(encoding="utf-8")
+    except OSError as error:
+        raise SystemExit(f"Cannot read entity animation controller source: {error}") from error
+    if "blood_hide" in entity_source or 'new AnimationController<>("blood"' in entity_source:
+        raise SystemExit("Obsolete blood_hide animation controller is still registered")
+    if entity_source.count("new AnimationController") != 1:
+        raise SystemExit("MysticalSteveEntity must register exactly one animation controller")
 
     for clip_name, expected_ticks in DEATH_CLIP_TICKS.items():
         clip = clips[clip_name]
