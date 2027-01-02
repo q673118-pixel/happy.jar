@@ -73,7 +73,7 @@ public abstract class CameraBodycamMixin {
 
         float hitShake = 0.0F;
         if (player instanceof LivingEntity living && living.hurtTime > 0) {
-            hitShake = (float) living.hurtTime / Math.max(1.0F, living.maxHurtTime);
+            hitShake = (float) living.hurtTime / 10.0F;
         }
         float eventYaw = (float) Math.sin(phase * 3.7F) * hitShake * 0.65F;
         float eventPitch = (float) Math.cos(phase * 4.3F) * hitShake * 0.45F;
