@@ -46,7 +46,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
     private static final int TRANSFORMING = 2;
     private static final int CRAWLER = 3;
     private static final double STEVE_DETECTION_RANGE = 50.0D;
-    private static final double CRAWLER_CRAWLER_DETECTION_RANGE = 160.0D;
+    private static final double CRAWLER_DETECTION_RANGE = 160.0D;
     private static final int ATTACK_COOLDOWN_TICKS = 10;
 
     private static final EntityDataAccessor<Integer> DATA_MODE =
@@ -87,7 +87,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
                 .add(Attributes.MAX_HEALTH, 500.0D)
                 .add(Attributes.MOVEMENT_SPEED, 0.36D)
                 .add(Attributes.ATTACK_DAMAGE, 24.0D)
-                .add(Attributes.FOLLOW_RANGE, CRAWLER_CRAWLER_DETECTION_RANGE)
+                .add(Attributes.FOLLOW_RANGE, CRAWLER_DETECTION_RANGE)
                 .add(Attributes.STEP_HEIGHT, 1.0D);
     }
 
@@ -561,11 +561,11 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
         public boolean canUse() {
             if (getMode() >= TRANSFORMING) return false;
             target = level().getEntitiesOfClass(Player.class,
-                            getBoundingBox().inflate(STEVE_CRAWLER_DETECTION_RANGE),
+                            getBoundingBox().inflate(STEVE_DETECTION_RANGE),
                             player -> isSurvivalPlayer(player)
-                                    && distanceToSqr(player) <= STEVE_CRAWLER_DETECTION_RANGE * STEVE_CRAWLER_DETECTION_RANGE
+                                    && distanceToSqr(player) <= STEVE_DETECTION_RANGE * STEVE_DETECTION_RANGE
                                     && hasExtendedLineOfSight(player))
-                    .stream().min(Comparator.comparingDouble(MysticalSteveEntity.this::distanceToSqr))
+                    .stream().min(Comparator.comparingDouble((Player candidate) -> MysticalSteveEntity.this.distanceToSqr(candidate)))
                     .orElse(null);
             return target != null;
         }
@@ -573,7 +573,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
         @Override
         public boolean canContinueToUse() {
             if (target == null || !target.isAlive() || !isSurvivalPlayer(target)
-                    || distanceToSqr(target) > STEVE_CRAWLER_DETECTION_RANGE * STEVE_CRAWLER_DETECTION_RANGE
+                    || distanceToSqr(target) > STEVE_DETECTION_RANGE * STEVE_DETECTION_RANGE
                     || getMode() >= TRANSFORMING) {
                 return false;
             }
@@ -638,7 +638,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
             if (notWatchedTicks >= 200) {
                 Vec3 destination = findHiddenApproachPosition(target);
                 if (destination != null) {
-                    requestTeleport(destination.x, destination.y, destination.z);
+                    teleportTo(destination.x, destination.y, destination.z);
                     getNavigation().stop();
                     setDeltaMovement(Vec3.ZERO);
                     faceTarget(target);
