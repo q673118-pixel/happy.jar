@@ -9,9 +9,9 @@ public final class SteveAnim {
     public enum State {
         POSE_STEVE("steve_pose", true, 20, false),
         STEVE_IDLE("steve_idle", true, 0, false),
-        STEVE_START("steve_walk_start", false, 6, false),
+        STEVE_START("steve_walk_start", false, 16, false),
         STEVE_WALK("steve_walk", true, 0, false),
-        STEVE_STOP("steve_walk_stop", false, 12, false),
+        STEVE_STOP("steve_walk_stop", false, 20, false),
 
         TRANSFORM("steve_transform", false, 148, true),
         IDLE("crawler_idle", true, 0, true),
@@ -22,7 +22,7 @@ public final class SteveAnim {
         WALK_TO_RUN("crawler_walk_to_run", false, 6, true),
         RUN("crawler_run", true, 0, true),
         RUN_TO_WALK("crawler_run_to_walk", false, 8, true),
-        RUN_STOP("crawler_run_stop", false, 10, true),
+        RUN_STOP("crawler_run_stop", false, 16, true),
         DEATH("crawler_death", false, 0, true);
 
         private final String animation;
