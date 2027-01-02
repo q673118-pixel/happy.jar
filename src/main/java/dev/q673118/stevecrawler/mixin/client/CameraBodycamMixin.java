@@ -5,6 +5,7 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -47,7 +48,6 @@ public abstract class CameraBodycamMixin {
         if (happy$hasPreviousRotation) {
             float yawDelta = Mth.wrapDegrees(yaw - happy$lastYaw);
             float pitchDelta = pitch - happy$lastPitch;
-
             float wantedYawLag = Mth.clamp(-yawDelta * 0.055F, -1.1F, 1.1F);
             float wantedPitchLag = Mth.clamp(-pitchDelta * 0.045F, -0.75F, 0.75F);
             happy$yawLag = Mth.lerp(0.28F, happy$yawLag, wantedYawLag);
@@ -71,10 +71,18 @@ public abstract class CameraBodycamMixin {
         float verticalBob = (float) Math.sin(phase * 2.0F) * 0.018F * movement;
         float horizontalSway = (float) Math.sin(phase) * 0.10F * movement;
 
-        setRotation(yaw + happy$yawLag + horizontalSway,
-                pitch + happy$pitchLag);
-        if (movement > 0.0F) {
-            move(0.0F, verticalBob, 0.0F);
+        float hitShake = 0.0F;
+        if (player instanceof LivingEntity living && living.hurtTime > 0) {
+            hitShake = (float) living.hurtTime / Math.max(1.0F, living.maxHurtTime);
+        }
+        float eventYaw = (float) Math.sin(phase * 3.7F) * hitShake * 0.65F;
+        float eventPitch = (float) Math.cos(phase * 4.3F) * hitShake * 0.45F;
+        float eventBob = Math.abs((float) Math.sin(phase * 4.0F)) * hitShake * 0.025F;
+
+        setRotation(yaw + happy$yawLag + horizontalSway + eventYaw,
+                pitch + happy$pitchLag + eventPitch);
+        if (movement > 0.0F || hitShake > 0.0F) {
+            move(0.0F, verticalBob + eventBob, 0.0F);
         }
     }
 }

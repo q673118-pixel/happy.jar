@@ -14,6 +14,7 @@ void main() {
     vec2 uv = texCoord;
     vec2 centered = uv * 2.0 - 1.0;
     float edge = smoothstep(0.35, 1.35, length(centered));
+
     float aberration = 0.0012 * edge;
     vec2 redUv = clamp(uv + vec2(aberration, 0.0), 0.001, 0.999);
     vec2 blueUv = clamp(uv - vec2(aberration, 0.0), 0.001, 0.999);
@@ -24,8 +25,11 @@ void main() {
         texture(InSampler, blueUv).b
     );
 
-    float grain = (hash(floor(uv * OutSize + GameTime * 97.0)) - 0.5) * 0.025;
-    float vignette = 1.0 - edge * 0.22;
+    float luminance = dot(color, vec3(0.2126, 0.7152, 0.0722));
+    float darkness = 1.0 - smoothstep(0.035, 0.38, luminance);
+    float grainAmount = mix(0.018, 0.065, darkness);
+    float grain = (hash(floor(uv * OutSize + GameTime * 97.0)) - 0.5) * grainAmount;
+    float vignette = 1.0 - edge * mix(0.20, 0.34, darkness);
     float scanline = 0.985 + 0.015 * sin(uv.y * OutSize.y * 1.2);
 
     color = color * vignette * scanline + grain;
