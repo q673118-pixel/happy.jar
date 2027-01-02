@@ -4,6 +4,7 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.Mth;
+import dev.q673118.stevecrawler.mixin.client.CameraAccessor;
 import net.minecraft.world.entity.Entity;
 import org.joml.Quaternionf;
 
