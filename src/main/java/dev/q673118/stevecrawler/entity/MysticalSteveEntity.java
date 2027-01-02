@@ -630,10 +630,14 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
             getNavigation().stop();
             setDeltaMovement(0.0D, getDeltaMovement().y, 0.0D);
 
+            // Keep Elliot's head tracking the selected player outdoors as well as indoors.
+            // LOOK is owned by this goal, so no other goal should overwrite this target.
+            getLookControl().setLookAt(target, 30.0F, 30.0F);
+
             if (isPlayerLookingAtMe(target)) {
-                // Outside, Elliot freezes completely while the player is watching him.
+                // Outside, Elliot freezes completely while the player is watching him,
+                // but continues looking directly at the player.
                 notWatchedTicks = 0;
-                getLookControl().setLookAt(getX(), getEyeY(), getZ());
                 return;
             }
 
