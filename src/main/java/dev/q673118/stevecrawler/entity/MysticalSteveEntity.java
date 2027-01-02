@@ -11,6 +11,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.core.BlockPos;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
@@ -43,7 +45,8 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
     private static final int WATCHING = 1;
     private static final int TRANSFORMING = 2;
     private static final int CRAWLER = 3;
-    private static final double DETECTION_RANGE = 160.0D;
+    private static final double STEVE_DETECTION_RANGE = 50.0D;
+    private static final double CRAWLER_CRAWLER_DETECTION_RANGE = 160.0D;
     private static final int ATTACK_COOLDOWN_TICKS = 10;
 
     private static final EntityDataAccessor<Integer> DATA_MODE =
@@ -84,7 +87,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
                 .add(Attributes.MAX_HEALTH, 500.0D)
                 .add(Attributes.MOVEMENT_SPEED, 0.36D)
                 .add(Attributes.ATTACK_DAMAGE, 24.0D)
-                .add(Attributes.FOLLOW_RANGE, DETECTION_RANGE)
+                .add(Attributes.FOLLOW_RANGE, CRAWLER_CRAWLER_DETECTION_RANGE)
                 .add(Attributes.STEP_HEIGHT, 1.0D);
     }
 
@@ -401,6 +404,80 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
         )).getType() == HitResult.Type.MISS;
     }
 
+    private boolean isPlayerLookingAtMe(Player player) {
+        Vec3 toSteve = getEyePosition().subtract(player.getEyePosition());
+        if (toSteve.lengthSqr() < 1.0E-6D) return true;
+        Vec3 direction = toSteve.normalize();
+        if (player.getViewVector(1.0F).normalize().dot(direction) < 0.94D) return false;
+        return level().clip(new ClipContext(
+                player.getEyePosition(), getEyePosition(),
+                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player
+        )).getType() == HitResult.Type.MISS;
+    }
+
+    /**
+     * A roof alone is not enough: leaves and logs are ignored so a forest canopy
+     * does not accidentally disable the outdoor stalking behaviour.
+     */
+    private boolean isIndoorPosition(BlockPos origin) {
+        if (level().canSeeSky(origin)) return false;
+        int coveredSamples = 0;
+        int[][] offsets = {{0, 0}, {2, 0}, {-2, 0}, {0, 2}, {0, -2}};
+        for (int[] offset : offsets) {
+            Vec3 from = new Vec3(origin.getX() + 0.5D + offset[0],
+                    origin.getY() + 1.6D, origin.getZ() + 0.5D + offset[1]);
+            Vec3 to = from.add(0.0D, 12.0D, 0.0D);
+            HitResult hit = level().clip(new ClipContext(from, to,
+                    ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
+            if (hit.getType() != HitResult.Type.BLOCK) continue;
+            BlockPos hitPos = BlockPos.containing(hit.getLocation());
+            var state = level().getBlockState(hitPos);
+            if (!state.is(BlockTags.LEAVES) && !state.is(BlockTags.LOGS)) {
+                coveredSamples++;
+            }
+        }
+        return coveredSamples >= 3;
+    }
+
+    private Vec3 findHiddenApproachPosition(Player player) {
+        Vec3 towardPlayer = player.position().subtract(position());
+        Vec3 horizontal = new Vec3(towardPlayer.x, 0.0D, towardPlayer.z);
+        double distance = horizontal.length();
+        if (distance <= 11.5D) return null;
+
+        Vec3 direction = horizontal.normalize();
+        double step = Math.min(8.0D, distance - 11.5D);
+        Vec3 side = new Vec3(-direction.z, 0.0D, direction.x);
+        double[] sideOffsets = {0.0D, 2.0D, -2.0D, 4.0D, -4.0D};
+
+        for (double sideOffset : sideOffsets) {
+            double x = getX() + direction.x * step + side.x * sideOffset;
+            double z = getZ() + direction.z * step + side.z * sideOffset;
+            Vec3 candidateDirection = new Vec3(x - player.getX(), 0.0D, z - player.getZ());
+            if (candidateDirection.lengthSqr() < 1.0E-6D) continue;
+            // Keep the destination outside the player's forward view cone.
+            if (player.getViewVector(1.0F).normalize()
+                    .dot(candidateDirection.normalize()) > 0.20D) continue;
+
+            for (int yOffset : new int[]{0, -1, 1, -2, 2}) {
+                double y = getY() + yOffset;
+                BlockPos feet = BlockPos.containing(x, y, z);
+                if (!level().hasChunkAt(feet)) continue;
+                if (!level().getBlockState(feet.below()).blocksMotion()) continue;
+                if (level().getBlockState(feet).blocksMotion()
+                        || level().getBlockState(feet.above()).blocksMotion()) continue;
+                if (!level().getFluidState(feet).isEmpty()
+                        || !level().getFluidState(feet.above()).isEmpty()) continue;
+
+                var destinationBox = getBoundingBox().move(x - getX(), y - getY(), z - getZ());
+                if (level().noCollision(this, destinationBox)) {
+                    return new Vec3(x, y, z);
+                }
+            }
+        }
+        return null;
+    }
+
     private boolean isSurvivalPlayer(Player player) {
         if (!player.isAlive() || player.isCreative() || player.isSpectator()) return false;
         return !(player instanceof ServerPlayer serverPlayer)
@@ -471,7 +548,10 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
 
     private final class PlayerWatchGoal extends Goal {
         private Player target;
+        private Vec3 lastKnownPosition;
         private int lostSightTicks;
+        private int notWatchedTicks;
+        private int repathTicks;
 
         private PlayerWatchGoal() {
             setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
@@ -480,9 +560,10 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
         @Override
         public boolean canUse() {
             if (getMode() >= TRANSFORMING) return false;
-            target = level().getEntitiesOfClass(Player.class, getBoundingBox().inflate(DETECTION_RANGE),
+            target = level().getEntitiesOfClass(Player.class,
+                            getBoundingBox().inflate(STEVE_CRAWLER_DETECTION_RANGE),
                             player -> isSurvivalPlayer(player)
-                                    && distanceToSqr(player) <= DETECTION_RANGE * DETECTION_RANGE
+                                    && distanceToSqr(player) <= STEVE_CRAWLER_DETECTION_RANGE * STEVE_CRAWLER_DETECTION_RANGE
                                     && hasExtendedLineOfSight(player))
                     .stream().min(Comparator.comparingDouble(MysticalSteveEntity.this::distanceToSqr))
                     .orElse(null);
@@ -491,35 +572,96 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
 
         @Override
         public boolean canContinueToUse() {
-            return target != null && target.isAlive() && isSurvivalPlayer(target)
-                    && distanceToSqr(target) <= DETECTION_RANGE * DETECTION_RANGE
-                    && lostSightTicks <= 40 && getMode() < TRANSFORMING;
+            if (target == null || !target.isAlive() || !isSurvivalPlayer(target)
+                    || distanceToSqr(target) > STEVE_CRAWLER_DETECTION_RANGE * STEVE_CRAWLER_DETECTION_RANGE
+                    || getMode() >= TRANSFORMING) {
+                return false;
+            }
+            return isIndoorPosition(target.blockPosition()) ? lostSightTicks <= 200 : lostSightTicks <= 40;
         }
 
         @Override
         public void start() {
             getNavigation().stop();
             lostSightTicks = 0;
+            notWatchedTicks = 0;
+            repathTicks = 0;
+            lastKnownPosition = target.position();
             setMode(WATCHING);
         }
 
         @Override
         public void tick() {
             if (target == null) return;
-            getNavigation().stop();
-            if (hasExtendedLineOfSight(target)) {
+
+            double distanceSqr = distanceToSqr(target);
+            if (distanceSqr <= 100.0D) {
+                beginTransformation();
+                return;
+            }
+
+            boolean visible = hasExtendedLineOfSight(target);
+            if (visible) {
                 lostSightTicks = 0;
-                getLookControl().setLookAt(target, 30.0F, 30.0F);
-                if (distanceToSqr(target) <= 100.0D) beginTransformation();
+                lastKnownPosition = target.position();
             } else {
                 lostSightTicks++;
+            }
+
+            boolean indoors = isIndoorPosition(target.blockPosition());
+            if (indoors) {
+                // Indoors the entity approaches on foot, even while the player watches.
+                notWatchedTicks = 0;
+                getLookControl().setLookAt(target, 30.0F, 30.0F);
+                if (repathTicks-- <= 0) {
+                    getNavigation().stop();
+                    Vec3 destination = visible ? target.position() : lastKnownPosition;
+                    if (destination != null) {
+                        getNavigation().moveTo(destination.x, destination.y, destination.z, 0.85D);
+                    }
+                    repathTicks = 10;
+                }
+                return;
+            }
+
+            getNavigation().stop();
+            setDeltaMovement(0.0D, getDeltaMovement().y, 0.0D);
+
+            if (isPlayerLookingAtMe(target)) {
+                // Outside, Elliot freezes completely while the player is watching him.
+                notWatchedTicks = 0;
+                getLookControl().setLookAt(getX(), getEyeY(), getZ());
+                return;
+            }
+
+            notWatchedTicks++;
+            if (notWatchedTicks >= 200) {
+                Vec3 destination = findHiddenApproachPosition(target);
+                if (destination != null) {
+                    requestTeleport(destination.x, destination.y, destination.z);
+                    getNavigation().stop();
+                    setDeltaMovement(Vec3.ZERO);
+                    faceTarget(target);
+                    notWatchedTicks = 0;
+                    lastKnownPosition = target.position();
+                    if (target instanceof ServerPlayer serverPlayer) {
+                        dev.q673118.stevecrawler.vfx.GlitchVfx.send(serverPlayer);
+                    }
+                } else {
+                    // Retry occasionally rather than recalculating a destination every tick.
+                    notWatchedTicks = 180;
+                }
             }
         }
 
         @Override
         public void stop() {
+            getNavigation().stop();
             target = null;
+            lastKnownPosition = null;
             lostSightTicks = 0;
+            notWatchedTicks = 0;
+            repathTicks = 0;
             if (getMode() == WATCHING) setMode(NORMAL);
         }
     }
@@ -548,9 +690,9 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
         public boolean canUse() {
             if (getMode() != CRAWLER) return false;
             target = level().getEntitiesOfClass(Player.class,
-                            getBoundingBox().inflate(DETECTION_RANGE),
+                            getBoundingBox().inflate(CRAWLER_DETECTION_RANGE),
                             player -> isSurvivalPlayer(player)
-                                    && distanceToSqr(player) <= DETECTION_RANGE * DETECTION_RANGE
+                                    && distanceToSqr(player) <= CRAWLER_DETECTION_RANGE * CRAWLER_DETECTION_RANGE
                                     && hasExtendedLineOfSight(player))
                     .stream()
                     .min(Comparator.comparingDouble(MysticalSteveEntity.this::distanceToSqr))
@@ -564,7 +706,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
                     && target != null
                     && target.isAlive()
                     && isSurvivalPlayer(target)
-                    && distanceToSqr(target) <= DETECTION_RANGE * DETECTION_RANGE
+                    && distanceToSqr(target) <= CRAWLER_DETECTION_RANGE * CRAWLER_DETECTION_RANGE
                     && lostSightTicks <= 100;
         }
 
@@ -656,6 +798,12 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
             }
         }
 
+        private double getHuntSpeed() {
+            double distance = target == null ? Double.MAX_VALUE : distanceTo(target);
+            if (distance <= 10.0D || distance > 24.0D) return 1.45D;
+            return 0.35D;
+        }
+
         private void updateHuntPath(boolean force) {
             if (target == null) return;
 
@@ -679,11 +827,11 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
             if (!force && !pathFinished && !destinationMoved) return;
 
             if (hasExtendedLineOfSight(target)) {
-                getNavigation().moveTo(target, 1.45D);
+                getNavigation().moveTo(target, getHuntSpeed());
                 lastPathTarget = target.position();
             } else if (lastKnownPosition != null && (force || pathFinished || destinationMoved)) {
                 getNavigation().moveTo(lastKnownPosition.x, lastKnownPosition.y,
-                        lastKnownPosition.z, 1.45D);
+                        lastKnownPosition.z, getHuntSpeed());
                 lastPathTarget = lastKnownPosition;
             }
             repathCooldown = MIN_REPATH_INTERVAL;

@@ -5,6 +5,7 @@ import dev.q673118.stevecrawler.damage.DamageVfxRegistry;
 import dev.q673118.stevecrawler.damage.HappyDamageVfxHandler;
 import dev.q673118.stevecrawler.entity.ModEntities;
 import dev.q673118.stevecrawler.item.ModItems;
+import dev.q673118.stevecrawler.vfx.GlitchVfx;
 import net.fabricmc.api.ModInitializer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,6 +19,7 @@ public final class SteveCrawlerMod implements ModInitializer {
         ModEntities.initialize();
         ModItems.initialize();
         DamageVfx.initialize();
+        GlitchVfx.initialize();
         DamageVfxRegistry.register(new HappyDamageVfxHandler());
         LOGGER.info("Happy initialized.");
     }
