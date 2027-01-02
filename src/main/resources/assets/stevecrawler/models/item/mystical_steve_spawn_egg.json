@@ -1,6 +1,0 @@
-{
-  "parent": "minecraft:item/generated",
-  "textures": {
-    "layer0": "stevecrawler:item/mystical_steve_spawn_egg"
-  }
-}
