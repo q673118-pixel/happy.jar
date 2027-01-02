@@ -7,23 +7,23 @@ package dev.q673118.stevecrawler.entity;
  */
 public final class SteveAnim {
     public enum State {
-        POSE_STEVE("pose_steve", true, 20, false),
-        STEVE_IDLE("idle_steve", true, 0, false),
+        POSE_STEVE("steve_pose", true, 20, false),
+        STEVE_IDLE("steve_idle", true, 0, false),
         STEVE_START("steve_walk_start", false, 6, false),
-        STEVE_WALK("walk_steve", true, 0, false),
+        STEVE_WALK("steve_walk", true, 0, false),
         STEVE_STOP("steve_walk_stop", false, 12, false),
 
-        TRANSFORM("transform", false, 148, true),
-        IDLE("idle_crawler", true, 0, true),
-        WALK("walk_crawler", true, 0, true),
-        WALK_START("walk_start", false, 8, true),
-        WALK_STOP("walk_stop", false, 12, true),
-        RUN_START("run_start", false, 8, true),
-        WALK_TO_RUN("walk_to_run", false, 6, true),
-        RUN("run_crawler", true, 0, true),
-        RUN_TO_WALK("run_to_walk", false, 8, true),
-        RUN_STOP("run_stop", false, 10, true),
-        DEATH("death_crawler", false, 0, true);
+        TRANSFORM("steve_transform", false, 148, true),
+        IDLE("crawler_idle", true, 0, true),
+        WALK("crawler_walk", true, 0, true),
+        WALK_START("crawler_walk_start", false, 8, true),
+        WALK_STOP("crawler_walk_stop", false, 12, true),
+        RUN_START("crawler_run_start", false, 8, true),
+        WALK_TO_RUN("crawler_walk_to_run", false, 6, true),
+        RUN("crawler_run", true, 0, true),
+        RUN_TO_WALK("crawler_run_to_walk", false, 8, true),
+        RUN_STOP("crawler_run_stop", false, 10, true),
+        DEATH("crawler_death", false, 0, true);
 
         private final String animation;
         private final boolean loop;
