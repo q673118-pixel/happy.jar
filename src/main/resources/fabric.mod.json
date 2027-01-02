@@ -9,6 +9,9 @@
   ],
   "license": "All-Rights-Reserved",
   "environment": "*",
+  "mixins": [
+    "stevecrawler.client.mixins.json"
+  ],
   "entrypoints": {
     "main": [
       "dev.q673118.stevecrawler.SteveCrawlerMod"
