@@ -90,11 +90,26 @@ public final class SteveAnim {
         }
 
         if (state.isTransition()) {
+            // Steve's short start/stop clips must react to a direction change
+            // instead of finishing into a loop that no longer matches movement.
+            if (state == State.STEVE_START && !moving) {
+                return enter(State.STEVE_STOP, nearestPlayerDistance);
+            }
+            if (state == State.STEVE_STOP && moving) {
+                return enter(State.STEVE_START, nearestPlayerDistance);
+            }
+
             ticks++;
             if (ticks < state.durationTicks(secondVariant)) return frame();
-            State next = pendingState != null
-                    ? pendingState
-                    : afterTransition(state, moving, running);
+
+            State next;
+            if (state == State.STEVE_START || state == State.STEVE_STOP) {
+                next = moving ? State.STEVE_WALK : State.STEVE_IDLE;
+            } else {
+                next = pendingState != null
+                        ? pendingState
+                        : afterTransition(state, moving, running);
+            }
             pendingState = null;
             return enter(next, nearestPlayerDistance);
         }
@@ -199,8 +214,14 @@ public final class SteveAnim {
             case RUN_START -> true;
             default -> false;
         };
-        // Start transformation and death immediately, without blending the previous pose.
-        int blend = state == State.TRANSFORM || state == State.DEATH ? 0 : 2;
+        // Keep the short Steve start clip readable; blend idle/walk loops smoothly.
+        int blend = switch (state) {
+            case TRANSFORM, DEATH -> 0;
+            case STEVE_START -> 1;
+            case STEVE_STOP -> 2;
+            case STEVE_IDLE, STEVE_WALK -> 5;
+            default -> 2;
+        };
         return new Frame(state.animationName(secondVariant), state.loop,
                 blend, state.ordinal(), lock);
     }
@@ -208,10 +229,13 @@ public final class SteveAnim {
     private static int blendTicks(State from, State to) {
         return switch (to) {
             case TRANSFORM -> 0;
+            case STEVE_START -> 1; // 0.3 s clip: avoid blending away most of its motion.
+            case STEVE_STOP -> 2;
+            case STEVE_IDLE, STEVE_WALK -> 5;
             case RUN, RUN_START, WALK_TO_RUN -> 1;
-            case STEVE_STOP, RUN_STOP, WALK_STOP -> 2;
-            case STEVE_IDLE, IDLE -> from == State.TRANSFORM ? 0 : 2;
-            case STEVE_WALK, WALK, WALK_START -> 2;
+            case RUN_STOP, WALK_STOP -> 2;
+            case IDLE -> from == State.TRANSFORM ? 0 : 2;
+            case WALK, WALK_START -> 2;
             default -> 1;
         };
     }
