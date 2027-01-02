@@ -3,6 +3,8 @@
   "package": "dev.q673118.stevecrawler.mixin.client",
   "compatibilityLevel": "JAVA_21",
   "client": [
+    "CameraAccessor",
+    "CameraMixin",
     "GameRendererInvoker"
   ],
   "injectors": {

@@ -8,6 +8,7 @@ import software.bernie.geckolib.renderer.GeoEntityRenderer;
 public final class SteveCrawlerClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
+        BodycamClient.initialize();
         DamageVfxClient.initialize();
         GlitchVfxClient.initialize();
         EntityRendererRegistry.register(ModEntities.MYSTICAL_STEVE,
