@@ -18,7 +18,7 @@ public abstract class GameRendererBodycamMixin {
                                      CallbackInfoReturnable<Float> cir) {
         Minecraft client = Minecraft.getInstance();
         if (!BodycamConfig.isBodycamEnabled() || client.player == null
-                || camera.getFocusedEntity() != client.player || camera.isDetached()) {
+                || camera.entity() != client.player || camera.isDetached()) {
             return;
         }
 

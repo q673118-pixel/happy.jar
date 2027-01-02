@@ -64,7 +64,7 @@ public abstract class CameraBodycamMixin {
         Entity player = client.player;
         Vec3 velocity = player.getDeltaMovement();
         double horizontalSpeed = Math.sqrt(velocity.x * velocity.x + velocity.z * velocity.z);
-        float movement = player.isOnGround()
+        float movement = player.onGround()
                 ? Mth.clamp((float) (horizontalSpeed * 5.0), 0.0F, 1.0F)
                 : 0.0F;
         float phase = (player.tickCount + partialTick) * 0.48F;
