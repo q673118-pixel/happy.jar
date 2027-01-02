@@ -33,6 +33,10 @@ public final class GlitchVfxClient {
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> reset(client));
     }
 
+    public static boolean isActive() {
+        return effectTicks > 0;
+    }
+
     private static void trigger(Minecraft client, int variant) {
         if (client.player == null || client.level == null || client.gameRenderer == null) return;
 
@@ -40,12 +44,15 @@ public final class GlitchVfxClient {
             Identifier active = client.gameRenderer.currentPostEffect();
             previousEffect = active != null && !active.getNamespace().equals("stevecrawler")
                     ? active : null;
+            if (BodycamConfig.isBodycamEnabled()) {
+                previousEffect = Identifier.fromNamespaceAndPath("stevecrawler", "bodycam");
+            }
         }
 
         int safeVariant = Math.floorMod(variant, 5);
         Identifier effect = Identifier.fromNamespaceAndPath("stevecrawler", "glitch_" + safeVariant);
         ((GameRendererInvoker) client.gameRenderer).happy$setPostEffect(effect);
-        effectTicks = 10; // 10 game ticks = 0.5 seconds.
+        effectTicks = 10;
 
         String soundId = SOUND_IDS[RANDOM.nextInt(SOUND_IDS.length)];
         SoundEvent sound = BuiltInRegistries.SOUND_EVENT.getValue(

@@ -1,4 +1,9 @@
 {
   "entity.stevecrawler.mystical_steve": "Mystical Steve",
-  "item.stevecrawler.mystical_steve_spawn_egg": "Crawler Spawn Egg"
+  "item.stevecrawler.mystical_steve_spawn_egg": "Crawler Spawn Egg",
+  "key.category.stevecrawler.general": "Happy",
+  "key.stevecrawler.open_settings": "Open Happy settings",
+  "screen.stevecrawler.settings.title": "Happy Settings",
+  "screen.stevecrawler.settings.bodycam_on": "Bodycam: ON",
+  "screen.stevecrawler.settings.bodycam_off": "Bodycam: OFF"
 }

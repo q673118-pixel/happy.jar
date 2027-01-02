@@ -12,6 +12,7 @@ public final class SteveCrawlerClient implements ClientModInitializer {
     public void onInitializeClient() {
         DamageVfxClient.initialize();
         GlitchVfxClient.initialize();
+        BodycamClient.initialize();
         EntityRendererRegistry.register(ModEntities.MYSTICAL_STEVE,
                 context -> new GeoEntityRenderer<>(context, new MysticalSteveModel()));
     }
