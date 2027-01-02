@@ -189,9 +189,8 @@ public final class SteveAnim {
         };
         int blend = switch (state) {
             case TRANSFORM, DEATH, CORPSE -> 0;
-            case RUN, RUN_START, WALK_TO_RUN, RUN_TO_WALK -> 1;
-            case STEVE_IDLE, STEVE_WALK, IDLE, WALK -> 4;
-            default -> 2;
+            case RUN, RUN_START, RUN_STOP, WALK_TO_RUN, RUN_TO_WALK -> 1;
+            default -> 4;
         };
         return new Frame(state.animationName(secondVariant), state.loop,
                 blend, state.ordinal(), lock);
@@ -200,9 +199,8 @@ public final class SteveAnim {
     private static int blendTicks(State next) {
         return switch (next) {
             case TRANSFORM, DEATH, CORPSE -> 0;
-            case RUN, RUN_START, WALK_TO_RUN, RUN_TO_WALK -> 1;
-            case STEVE_IDLE, STEVE_WALK, IDLE, WALK -> 4;
-            default -> 2;
+            case RUN, RUN_START, RUN_STOP, WALK_TO_RUN, RUN_TO_WALK -> 1;
+            default -> 4;
         };
     }
 }
