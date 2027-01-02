@@ -63,7 +63,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
     private final AnimatableInstanceCache geoCache = GeckoLibUtil.createInstanceCache(this);
     private final SteveAnim animationState = new SteveAnim();
     private SteveAnim.Frame animationFrame = new SteveAnim.Frame(
-            "idle_steve", true, 0, SteveAnim.State.STEVE_IDLE.ordinal(), false);
+            "steve_idle", true, 0, SteveAnim.State.STEVE_IDLE.ordinal(), false);
     private boolean wasMovementLocked;
     private float lastTravelYaw;
     private boolean hasTravelYaw;
@@ -506,16 +506,9 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
 
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
+        // The main controller always owns a valid living/death clip.
+        // Blood visibility is controlled by the selected animation, not a second controller.
         controllers.add(new AnimationController<>("main", 0, this::animationPredicate));
-        controllers.add(new AnimationController<>("blood", 3, this::bloodPredicate));
-    }
-
-    private PlayState bloodPredicate(AnimationTest<MysticalSteveEntity> state) {
-        boolean alive = !isDeadOrDying() && !isDeathSequenceActive();
-        if (!alive || this.onGround()) {
-            return PlayState.STOP;
-        }
-        return state.setAndContinue(RawAnimation.begin().thenLoop("blood_hide"));
     }
 
     private PlayState animationPredicate(AnimationTest<MysticalSteveEntity> state) {
