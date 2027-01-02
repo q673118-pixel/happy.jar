@@ -140,9 +140,14 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
             if (deathStart < 0L) {
                 deathStart = this.level().getGameTime() - deathDurationTicks(variant);
             }
-            this.entityData.set(DATA_ANIMATION_STATE, SteveAnim.State.DEATH.ordinal());
+            boolean deathFinished = this.isDeadOrDying()
+                    || this.level().getGameTime() - deathStart >= deathDurationTicks(variant);
+            this.entityData.set(DATA_ANIMATION_STATE, (deathFinished
+                    ? SteveAnim.State.CORPSE : SteveAnim.State.DEATH).ordinal());
             this.entityData.set(DATA_DEATH_START, deathStart);
             setNoAi(true);
+            setNoGravity(true);
+            setDeltaMovement(Vec3.ZERO);
         } else {
             this.entityData.set(DATA_DEATH_START, -1L);
         }
@@ -161,6 +166,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
                 this.setMode(CRAWLER);
             } else {
                 this.transformationTicks = variant == 1 ? 216 : 148;
+                this.entityData.set(DATA_ANIMATION_STATE, SteveAnim.State.TRANSFORM.ordinal());
                 this.entityData.set(DATA_TRANSFORM_START, this.level().getGameTime());
             }
         }
@@ -190,40 +196,42 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
 
         long deathStart = this.entityData.get(DATA_DEATH_START);
         if (deathStart >= 0L) {
+            setNoGravity(true);
             if (!this.level().isClientSide()) {
-                // Until the body dies, hold it still. After death it falls with gravity and can be pushed.
-                if (!this.isDeadOrDying()) {
-                    setNoAi(true);
-                    getNavigation().stop();
-                    setDeltaMovement(Vec3.ZERO);
-                }
-
-                // The crawler remains alive at one health until its full death clip ends.
-                if (!this.isDeadOrDying()
-                        && this.level().getGameTime() - deathStart >= deathDurationTicks(getVariant())) {
-                    setHealth(0.0F);
-                    DamageSource source = getLastDamageSource();
-                    die(source != null ? source : this.level().damageSources().generic());
+                setNoAi(true);
+                getNavigation().stop();
+                setDeltaMovement(Vec3.ZERO);
+                boolean finished = this.level().getGameTime() - deathStart
+                        >= deathDurationTicks(getVariant());
+                if (finished) {
+                    if (!this.isDeadOrDying()) {
+                        setHealth(0.0F);
+                        DamageSource source = getLastDamageSource();
+                        die(source != null ? source : this.level().damageSources().generic());
+                    }
+                    this.entityData.set(DATA_ANIMATION_STATE, SteveAnim.State.CORPSE.ordinal());
+                } else {
+                    this.entityData.set(DATA_ANIMATION_STATE, SteveAnim.State.DEATH.ordinal());
                 }
             }
-
             this.animationFrame = SteveAnim.frameForState(
-                    SteveAnim.State.DEATH.ordinal(), getVariant() == 1);
+                    this.entityData.get(DATA_ANIMATION_STATE), getVariant() == 1);
             return;
         }
 
         // Compatibility fallback for deaths caused by commands or external mods.
         if (this.isDeadOrDying()) {
             if (!this.level().isClientSide()) {
-                this.entityData.set(DATA_ANIMATION_STATE, SteveAnim.State.DEATH.ordinal());
                 this.entityData.set(DATA_DEATH_START,
                         this.level().getGameTime() - deathDurationTicks(getVariant()));
+                this.entityData.set(DATA_ANIMATION_STATE, SteveAnim.State.CORPSE.ordinal());
                 setNoAi(true);
+                setNoGravity(true);
                 getNavigation().stop();
                 setDeltaMovement(Vec3.ZERO);
             }
             this.animationFrame = SteveAnim.frameForState(
-                    SteveAnim.State.DEATH.ordinal(), getVariant() == 1);
+                    SteveAnim.State.CORPSE.ordinal(), getVariant() == 1);
             return;
         }
 
@@ -326,6 +334,7 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
         this.entityData.set(DATA_DEATH_START, this.level().getGameTime());
         this.entityData.set(DATA_ANIMATION_STATE, SteveAnim.State.DEATH.ordinal());
         setNoAi(true);
+        setNoGravity(true);
         getNavigation().stop();
         this.activeHuntTarget = null;
         setDeltaMovement(Vec3.ZERO);
@@ -357,7 +366,8 @@ public final class MysticalSteveEntity extends PathfinderMob implements GeoEntit
         this.entityData.set(DATA_VARIANT, variant);
         this.entityData.set(DATA_TRANSFORM_START, this.level().getGameTime());
         this.entityData.set(DATA_MODE, TRANSFORMING);
-        this.transformationTicks = variant == 0 ? 208 : 236;
+        this.entityData.set(DATA_ANIMATION_STATE, SteveAnim.State.TRANSFORM.ordinal());
+        this.transformationTicks = variant == 0 ? 148 : 216;
         getNavigation().stop();
         setDeltaMovement(0.0D, 0.0D, 0.0D);
     }

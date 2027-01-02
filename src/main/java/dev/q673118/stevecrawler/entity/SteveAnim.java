@@ -1,29 +1,25 @@
 package dev.q673118.stevecrawler.entity;
 
-/**
- * Server-authoritative animation state machine.
- * Movement-sensitive transitions are decided on the server and their state id
- * is synchronized to clients, so animation timing and navigation cannot diverge.
- */
+/** Server-authoritative GeckoLib state machine; state and variant sync via entity data. */
 public final class SteveAnim {
     public enum State {
-        POSE_STEVE("steve_pose", true, 20, false),
+        POSE_STEVE("steve_pose", true, 0, false),
         STEVE_IDLE("steve_idle", true, 0, false),
         STEVE_START("steve_walk_start", false, 16, false),
         STEVE_WALK("steve_walk", true, 0, false),
         STEVE_STOP("steve_walk_stop", false, 20, false),
-
-        TRANSFORM("steve_transform", false, 148, true),
+        TRANSFORM("steve_transform", false, 148, false),
         IDLE("crawler_idle", true, 0, true),
-        WALK("crawler_walk", true, 0, true),
         WALK_START("crawler_walk_start", false, 8, true),
+        WALK("crawler_walk", true, 0, true),
         WALK_STOP("crawler_walk_stop", false, 12, true),
         RUN_START("crawler_run_start", false, 8, true),
-        WALK_TO_RUN("crawler_walk_to_run", false, 6, true),
         RUN("crawler_run", true, 0, true),
-        RUN_TO_WALK("crawler_run_to_walk", false, 8, true),
         RUN_STOP("crawler_run_stop", false, 16, true),
-        DEATH("crawler_death", false, 0, true);
+        WALK_TO_RUN("crawler_walk_to_run", false, 6, true),
+        RUN_TO_WALK("crawler_run_to_walk", false, 8, true),
+        DEATH("crawler_death", false, 172, true),
+        CORPSE("crawler_corpse", false, 0, true);
 
         private final String animation;
         private final boolean loop;
@@ -38,15 +34,18 @@ public final class SteveAnim {
         }
 
         public String animationName(boolean secondVariant) {
+            if (this == TRANSFORM && secondVariant) return "steve_transform_2";
             return crawlerClip && secondVariant ? animation + "_2" : animation;
         }
 
         int durationTicks(boolean secondVariant) {
-            return this == TRANSFORM && secondVariant ? 216 : durationTicks;
+            if (this == TRANSFORM && secondVariant) return 216;
+            if (this == DEATH && secondVariant) return 156;
+            return durationTicks;
         }
 
         boolean isTransition() {
-            return !loop && this != TRANSFORM;
+            return !loop && this != TRANSFORM && this != DEATH && this != CORPSE;
         }
     }
 
@@ -54,22 +53,17 @@ public final class SteveAnim {
                         boolean locksMovement) {}
 
     private State state = State.STEVE_IDLE;
-    private State pendingState;
     private int ticks;
-    private int blend = 0;
+    private int blend;
     private double smoothedSpeed;
-    private boolean secondVariant;
-    private boolean lockRunStart;
     private int movementGraceTicks;
     private int stationaryTicks;
+    private boolean lockRunStart;
 
     public Frame tick(double dx, double dz, long sinceTransform,
                       boolean secondVariant, double nearestPlayerDistance) {
-        this.secondVariant = secondVariant;
-
         double instantaneousSpeed = Math.sqrt(dx * dx + dz * dz) * 20.0D;
         smoothedSpeed += (instantaneousSpeed - smoothedSpeed) * 0.5D;
-
         boolean physicallyMoving = smoothedSpeed > (isStationaryState() ? 0.15D : 0.05D);
         if (physicallyMoving) stationaryTicks = 0;
         else stationaryTicks++;
@@ -80,58 +74,33 @@ public final class SteveAnim {
                 || (grace && state == State.RUN);
         boolean playerClose = nearestPlayerDistance <= 10.0D;
 
+        // Transformation is server-timed and cannot be interrupted by movement.
         if (sinceTransform >= 0L) {
-            if (sinceTransform < State.TRANSFORM.durationTicks(secondVariant)) {
-                return enter(State.TRANSFORM, nearestPlayerDistance);
-            }
-            if (state == State.TRANSFORM || !state.crawlerClip) {
-                return enter(State.IDLE, nearestPlayerDistance);
-            }
+            if (sinceTransform < State.TRANSFORM.durationTicks(secondVariant))
+                return enter(State.TRANSFORM, nearestPlayerDistance, secondVariant);
+            if (state == State.TRANSFORM || !state.crawlerClip)
+                return enter(State.IDLE, nearestPlayerDistance, secondVariant);
         }
 
         if (state.isTransition()) {
-            // Steve's short start/stop clips must react to a direction change
-            // instead of finishing into a loop that no longer matches movement.
-            if (state == State.STEVE_START && !moving) {
-                return enter(State.STEVE_STOP, nearestPlayerDistance);
-            }
-            if (state == State.STEVE_STOP && moving) {
-                return enter(State.STEVE_START, nearestPlayerDistance);
-            }
-
+            State interrupted = interruptedTransition(moving, running, playerClose);
+            if (interrupted != state)
+                return enter(interrupted, nearestPlayerDistance, secondVariant);
             ticks++;
-            if (ticks < state.durationTicks(secondVariant)) return frame();
-
-            State next;
-            if (state == State.STEVE_START || state == State.STEVE_STOP) {
-                next = moving ? State.STEVE_WALK : State.STEVE_IDLE;
-            } else {
-                next = pendingState != null
-                        ? pendingState
-                        : afterTransition(state, moving, running);
-            }
-            pendingState = null;
-            return enter(next, nearestPlayerDistance);
+            if (ticks < state.durationTicks(secondVariant)) return frame(secondVariant);
+            return enter(completedTransition(moving, running, playerClose),
+                    nearestPlayerDistance, secondVariant);
         }
 
         State next = state;
         switch (state) {
-            case STEVE_IDLE -> {
-                if (moving) next = State.STEVE_START;
-            }
-            case STEVE_WALK -> {
-                if (!moving) next = State.STEVE_STOP;
-            }
+            case STEVE_IDLE -> { if (moving) next = State.STEVE_START; }
+            case STEVE_WALK -> { if (!moving) next = State.STEVE_STOP; }
             case IDLE -> {
                 if (moving) {
-                    if (playerClose) {
-                        // Close-range chase skips both the run-start clip and its pause.
-                        next = State.RUN;
-                    } else if (running) {
-                        next = State.RUN_START;
-                    } else {
-                        next = State.WALK_START;
-                    }
+                    if (playerClose) next = State.RUN;
+                    else if (running) next = State.RUN_START;
+                    else next = State.WALK_START;
                 }
             }
             case WALK -> {
@@ -142,23 +111,36 @@ public final class SteveAnim {
                 if (!moving && stationaryTicks >= 4) next = State.RUN_STOP;
                 else if (moving && !running) next = State.RUN_TO_WALK;
             }
-            default -> {
-                // Transform and finite transition clips are handled above.
-            }
+            default -> { }
         }
-
-        return next == state ? frame() : enter(next, nearestPlayerDistance);
+        return next == state ? frame(secondVariant)
+                : enter(next, nearestPlayerDistance, secondVariant);
     }
 
-    private static State afterTransition(State completed, boolean moving, boolean running) {
-        return switch (completed) {
-            case STEVE_START -> State.STEVE_WALK;
-            case STEVE_STOP -> State.STEVE_IDLE;
-            case RUN_STOP, WALK_STOP -> State.IDLE;
-            case WALK_START -> State.WALK;
+    private State interruptedTransition(boolean moving, boolean running, boolean playerClose) {
+        return switch (state) {
+            case STEVE_START -> moving ? state : State.STEVE_STOP;
+            case STEVE_STOP -> moving ? State.STEVE_START : state;
+            case WALK_START -> !moving ? State.IDLE
+                    : running ? (playerClose ? State.RUN : State.WALK_TO_RUN) : state;
+            case WALK_STOP -> moving ? (running ? State.RUN_START : State.WALK_START) : state;
+            case RUN_START -> !moving ? State.IDLE : !running ? State.WALK_START : state;
+            case RUN_STOP -> moving ? (running ? State.RUN_START : State.WALK_START) : state;
+            case WALK_TO_RUN -> !moving ? State.IDLE : !running ? State.WALK : state;
+            case RUN_TO_WALK -> !moving ? State.IDLE : running ? State.RUN : state;
+            default -> state;
+        };
+    }
+
+    private State completedTransition(boolean moving, boolean running, boolean playerClose) {
+        return switch (state) {
+            case STEVE_START -> moving ? State.STEVE_WALK : State.STEVE_IDLE;
+            case STEVE_STOP -> moving ? State.STEVE_START : State.STEVE_IDLE;
+            case WALK_START -> running && !playerClose ? State.WALK_TO_RUN : State.WALK;
+            case WALK_STOP, RUN_STOP -> State.IDLE;
             case RUN_START, WALK_TO_RUN -> State.RUN;
             case RUN_TO_WALK -> State.WALK;
-            default -> completed;
+            default -> state;
         };
     }
 
@@ -173,31 +155,23 @@ public final class SteveAnim {
                 || state == State.WALK_TO_RUN || state == State.RUN_TO_WALK;
     }
 
-    private Frame enter(State next, double nearestPlayerDistance) {
+    private Frame enter(State next, double nearestPlayerDistance, boolean secondVariant) {
         if (next != state) {
-            blend = blendTicks(state, next);
+            blend = blendTicks(next);
             state = next;
             ticks = 0;
             if (next == State.RUN || next == State.WALK) {
                 movementGraceTicks = 8;
                 stationaryTicks = 0;
             }
-            pendingState = switch (next) {
-                case STEVE_START -> State.STEVE_WALK;
-                case STEVE_STOP -> State.STEVE_IDLE;
-            case RUN_STOP -> State.IDLE;
-                case RUN_START, WALK_TO_RUN -> State.RUN;
-                case RUN_TO_WALK -> State.WALK;
-                default -> null;
-            };
             lockRunStart = next == State.RUN_START && nearestPlayerDistance > 10.0D;
         }
-        return frame();
+        return frame(secondVariant);
     }
 
-    private Frame frame() {
+    private Frame frame(boolean secondVariant) {
         boolean locksMovement = switch (state) {
-            case TRANSFORM, RUN_STOP, WALK_START, WALK_STOP -> true;
+            case TRANSFORM, WALK_START, WALK_STOP, RUN_STOP -> true;
             case RUN_START -> lockRunStart;
             default -> false;
         };
@@ -210,33 +184,25 @@ public final class SteveAnim {
         State state = stateId >= 0 && stateId < values.length
                 ? values[stateId] : State.STEVE_IDLE;
         boolean lock = switch (state) {
-            case TRANSFORM, RUN_STOP -> true;
-            case RUN_START -> true;
+            case TRANSFORM, WALK_START, WALK_STOP, RUN_START, RUN_STOP -> true;
             default -> false;
         };
-        // Keep the short Steve start clip readable; blend idle/walk loops smoothly.
         int blend = switch (state) {
-            case TRANSFORM, DEATH -> 0;
-            case STEVE_START -> 1;
-            case STEVE_STOP -> 2;
-            case STEVE_IDLE, STEVE_WALK -> 5;
+            case TRANSFORM, DEATH, CORPSE -> 0;
+            case RUN, RUN_START, WALK_TO_RUN, RUN_TO_WALK -> 1;
+            case STEVE_IDLE, STEVE_WALK, IDLE, WALK -> 4;
             default -> 2;
         };
         return new Frame(state.animationName(secondVariant), state.loop,
                 blend, state.ordinal(), lock);
     }
 
-    private static int blendTicks(State from, State to) {
-        return switch (to) {
-            case TRANSFORM -> 0;
-            case STEVE_START -> 1; // 0.3 s clip: avoid blending away most of its motion.
-            case STEVE_STOP -> 2;
-            case STEVE_IDLE, STEVE_WALK -> 5;
-            case RUN, RUN_START, WALK_TO_RUN -> 1;
-            case RUN_STOP, WALK_STOP -> 2;
-            case IDLE -> from == State.TRANSFORM ? 0 : 2;
-            case WALK, WALK_START -> 2;
-            default -> 1;
+    private static int blendTicks(State next) {
+        return switch (next) {
+            case TRANSFORM, DEATH, CORPSE -> 0;
+            case RUN, RUN_START, WALK_TO_RUN, RUN_TO_WALK -> 1;
+            case STEVE_IDLE, STEVE_WALK, IDLE, WALK -> 4;
+            default -> 2;
         };
     }
 }
