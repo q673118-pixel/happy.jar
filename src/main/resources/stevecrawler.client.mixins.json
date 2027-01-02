@@ -3,7 +3,9 @@
   "package": "dev.q673118.stevecrawler.mixin.client",
   "compatibilityLevel": "JAVA_21",
   "client": [
-    "GameRendererInvoker"
+    "GameRendererInvoker",
+    "CameraBodycamMixin",
+    "GameRendererBodycamMixin"
   ],
   "injectors": {
     "defaultRequire": 1
